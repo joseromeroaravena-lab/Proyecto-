@@ -1,0 +1,41 @@
+{% from "controles.html" import icono %}
+<!DOCTYPE html>
+<html lang="es-CL">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ titulo }} · CESFAM Bellavista</title>
+  <link rel="stylesheet" href="/static/panel.css">
+</head>
+<body class="{% if autenticado %}panel{% else %}portada{% endif %}">
+  {% if autenticado %}
+  <a class="salto" href="#contenido">Saltar al contenido</a>
+  <aside class="lateral">
+    <a class="marca" href="/">
+      {{ icono('calendar-plus') }}
+      <span><strong>Agenda de Citas</strong><small>Prototipo CESFAM</small></span>
+    </a>
+    <nav aria-label="Menú principal" class="menu">
+      {% for clave, url, etiqueta, simbolo in (
+        ('inicio', '/', 'Inicio', 'home'),
+        ('agenda', '/#agenda', 'Agenda', 'calendar'),
+        ('pacientes', '/pacientes', 'Pacientes', 'person-plus'),
+        ('cupos', '/cupos-liberados', 'Cupos liberados', 'calendar-dot'),
+        ('riesgo', '/riesgo-inasistencia', 'Riesgo de inasistencia', 'bars'),
+        ('configuracion', '/configuracion', 'Configuración', 'gear')
+      ) %}
+      <a href="{{ url }}" class="{% if clave == 'agenda' and seccion == 'inicio' %}enlace-agenda{% endif %}"
+        {% if clave == seccion %}aria-current="page"{% endif %}>{{ icono(simbolo) }} <span>{{ etiqueta }}</span></a>
+      {% endfor %}
+    </nav>
+    <div class="lateral-pie">{{ icono('info') }}<span>Prototipo<br>Datos ficticios</span></div>
+  </aside>
+  {% endif %}
+  <main class="contenido" id="contenido" tabindex="-1">
+    {% if aviso %}
+    <p class="aviso aviso--{{ aviso[0] }}" role="{% if aviso[0] == 'error' %}alert{% else %}status{% endif %}">{{ aviso[1] }}</p>
+    {% endif %}
+    {% block contenido %}{% endblock %}
+  </main>
+</body>
+</html>

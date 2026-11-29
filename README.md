@@ -3,9 +3,7 @@
 Prototipo académico para explorar la gestión de citas del CESFAM Bellavista
 con datos ficticios. El alcance propuesto incluye agenda y panel (F1),
 confirmación/cancelación (F2), recordatorios (F3), alerta con reasignación
-manual (F4) e indicador de riesgo simulado (F5). Este alcance describe los
-objetivos del prototipo; no implica que todas esas funciones estén implementadas
-o probadas.
+manual (F4) e indicador de riesgo simulado (F5).
 
 ## Estado actual
 
@@ -19,13 +17,20 @@ El nuevo modo de recordatorios con botones Confirmar/Cancelar está implementado
 y probado localmente. Su plantilla separada está en revisión en Meta; la activación
 y la prueba en teléfono se describen en WHATSAPP.md. El modo anterior sigue disponible.
 
-- La interfaz de agenda está implementada con Streamlit en
-  `panel_admin.py`, en la raíz del repositorio.
+- El panel administrativo `panel_web.py` sirve la interfaz HTML y CSS mediante
+  FastAPI. Incluye el registro de pacientes y citas, consentimiento y actividad
+  de WhatsApp.
 - La agenda incluye filtros combinables por fecha, profesional y estado. La fecha
   vacía permite ver todos los días; los selectores ofrecen Todos.
   Limpiar filtros restaura la agenda completa y Actualizar agenda conserva la
   selección. Se muestran coincidencias y total registrado por separado, y mensajes
   distintos para búsquedas sin resultados y para una agenda vacía.
+- **Cupos liberados** muestra los horarios de citas futuras canceladas que
+  siguen disponibles. El responsable elige a un paciente de la lista de espera
+  de la misma especialidad y confirma la reasignación. El historial conserva
+  ambas citas y el nombre o alias del responsable.
+- **Riesgo de inasistencia** guarda el último resultado de cada paciente
+  ficticio, su fecha y la versión del modelo.
 - Hay scripts Python para consultar SQLite, crear citas y simular una
   confirmación o cancelación.
 - El panel usa `chatbot.db` junto a los scripts. En una instalación nueva,
@@ -56,8 +61,13 @@ Abre `.env` y establece una contraseña en `CESFAM_PANEL_PASSWORD`. Para usar
 contraseña que elegiste.
 
 ```powershell
-.\.venv\Scripts\python.exe -m streamlit run panel_admin.py
+.\.venv\Scripts\python.exe migrar_panel.py
+.\.venv\Scripts\python.exe -m uvicorn panel_web:app --host 127.0.0.1 --port 8501
 ```
+
+Abre [el panel local](http://127.0.0.1:8501/). En bases existentes,
+`migrar_panel.py` crea un respaldo en `backups/` antes de agregar las tablas del
+panel. El inicializador ya incluye la migración en las bases nuevas.
 
 `crear_base.py` crea `chatbot.db` únicamente si no existe. El archivo continúa
 excluido mediante `.gitignore` y no se publica en el repositorio. Si ya existe,
@@ -69,6 +79,25 @@ cita. Los scripts de consulta también pueden ejecutarse desde la raíz:
 .\.venv\Scripts\python.exe conexion.py
 .\.venv\Scripts\python.exe ver_pacientes.py
 .\.venv\Scripts\python.exe ver_citas.py
+```
+
+## Evaluación del indicador simulado
+
+El modelo `sintetico-v1` se entrena en memoria con Naive Bayes binario y
+suavizado de Laplace. Genera 1.000 casos con semilla 42. Cada caso tiene tres
+variables binarias ficticias: inasistencias previas, anticipación de al menos
+14 días y ausencia de recordatorio. La etiqueta se genera con una probabilidad
+base de 0,08, más 0,35, 0,18 y 0,25 si cada variable está presente. Los primeros
+800 casos se usan para entrenar y los 200 restantes para evaluar.
+
+Con un umbral de decisión de 0,5, la exactitud de evaluación es 67,5 % y la
+exactitud balanceada es 66,7 %. La matriz contiene 52 verdaderos positivos,
+83 verdaderos negativos, 24 falsos positivos y 41 falsos negativos. En el
+panel, el resultado es bajo por debajo de 33 %, medio de 33 % a menos de 66 %
+y alto desde 66 %. Estas métricas describen exclusivamente la simulación.
+
+```powershell
+.\.venv\Scripts\python.exe -c "from riesgo_simulado import evaluar; print(evaluar())"
 ```
 
 ## CI
@@ -106,8 +135,8 @@ el paso de build apropiado para estos scripts.
 
 ## Despliegue pendiente
 
-La integración requiere FastAPI, Streamlit, un worker independiente y acceso a
-la misma SQLite persistente. Publicar solo el panel no satisface esos requisitos.
+La integración requiere el panel y el webhook FastAPI en procesos separados,
+un worker independiente y acceso a la misma SQLite persistente.
 La evaluación de servicios gratuitos y el respaldo local con túnel HTTPS están
 en [WHATSAPP.md](WHATSAPP.md). No se ha desplegado infraestructura.
 

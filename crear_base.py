@@ -7,7 +7,8 @@ from datetime import datetime, time, timedelta
 from pathlib import Path
 from uuid import uuid4
 from zoneinfo import ZoneInfo
-from migrar_whatsapp import migrar
+from migrar_panel import migrar as migrar_panel
+from migrar_whatsapp import migrar as migrar_whatsapp
 
 
 DIRECTORIO_PROYECTO = Path(__file__).resolve().parent
@@ -25,6 +26,8 @@ TABLAS_REQUERIDAS = {
     "outbox",
     "waitlist",
     "offers",
+    "cupos_reasignados",
+    "riesgo_simulado",
 }
 
 
@@ -125,7 +128,8 @@ def crear_base(ruta_db=RUTA_BASE_PREDETERMINADA, fecha_base=None):
                     + "\n"
                     + leer_sql(RUTA_DATOS_DEMO)
                 )
-                migrar(conexion)
+                migrar_whatsapp(conexion)
+                migrar_panel(conexion)
                 insertar_citas_demo(conexion, fecha_base)
                 validar_base(conexion, fecha_base)
             except Exception:
@@ -175,7 +179,7 @@ def main():
     print(ruta_db)
     print("Todos los pacientes y citas incluidos son ficticios.")
     print("Siguiente paso:")
-    print(r".\.venv\Scripts\python.exe -m streamlit run panel_admin.py")
+    print(r".\.venv\Scripts\python.exe -m uvicorn panel_web:app --host 127.0.0.1 --port 8501")
     return 0
 
 

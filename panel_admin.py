@@ -7,6 +7,7 @@ from datetime import datetime
 import streamlit as st
 
 from agenda_consultas import ESTADOS, consultar_citas, profesionales_agenda
+from agenda_registro import registrar_cita, registrar_paciente
 from conexion import conectar
 from tiempos import SANTIAGO
 
@@ -15,45 +16,6 @@ def limpiar_filtros_agenda():
     st.session_state['agenda_fecha'] = None
     st.session_state['agenda_profesional'] = ''
     st.session_state['agenda_estado'] = ''
-
-
-def registrar_paciente(nombre, telefono):
-    with closing(conectar()) as db, db:
-        db.execute("""
-            INSERT INTO patients (name, phone, consent_whatsapp)
-            VALUES (?, ?, 0)
-        """, (nombre, telefono))
-
-
-def registrar_cita(paciente_id, profesional_id, especialidad_id, fecha_hora):
-    with closing(conectar()) as db:
-        db.execute("PRAGMA foreign_keys = ON")
-
-        with db:
-            resultado = db.execute("""
-                INSERT INTO appointments (
-                    patient_id, professional_id, specialty_id,
-                    professional, specialty, appointment_date, status
-                )
-                SELECT p.id, pr.id, s.id, pr.name, s.name, ?, 'scheduled'
-                FROM patients AS p
-                CROSS JOIN professionals AS pr
-                CROSS JOIN specialties AS s
-                WHERE p.id = ?
-                  AND pr.id = ? AND pr.active = 1
-                  AND s.id = ? AND s.active = 1
-                  AND NOT EXISTS (
-                      SELECT 1
-                      FROM appointments AS a
-                      WHERE a.professional_id = pr.id
-                        AND a.appointment_date = ?
-                        AND a.status IN ('scheduled', 'confirmed')
-                  )
-            """, (
-                fecha_hora, paciente_id, profesional_id,
-                especialidad_id, fecha_hora,
-            ))
-            return resultado.lastrowid if resultado.rowcount == 1 else None
 
 
 st.set_page_config(page_title="Agenda simulada", layout="wide")
@@ -91,7 +53,8 @@ with st.expander("Registrar paciente ficticio"):
             st.warning("Completa el nombre y el teléfono de prueba.")
         else:
             try:
-                registrar_paciente(nombre, telefono)
+                with closing(conectar()) as db, db:
+                    registrar_paciente(db, nombre, telefono)
                 st.success(f"Paciente registrado: {nombre}")
             except sqlite3.IntegrityError:
                 st.error("No se pudo guardar el paciente. Revisa si el teléfono ya existe.")
@@ -144,10 +107,11 @@ with st.expander("Nueva cita"):
                 st.warning("Selecciona una fecha y hora futuras.")
             else:
                 try:
-                    cita_id = registrar_cita(
-                        paciente_id, profesional_id, especialidad_id,
-                        fecha_cita.strftime("%Y-%m-%d %H:%M"),
-                    )
+                    with closing(conectar()) as db, db:
+                        cita_id = registrar_cita(
+                            db, paciente_id, profesional_id, especialidad_id,
+                            fecha_cita.strftime("%Y-%m-%d %H:%M"),
+                        )
                     if cita_id is None:
                         st.warning("El horario está ocupado o la selección ya no está disponible.")
                     else:

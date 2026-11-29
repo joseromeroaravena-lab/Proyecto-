@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% from "controles.html" import encabezado, icono %}
+{% block contenido %}
+<header class="tablero">
+  {{ encabezado(titulo, 'Panel administrativo · Prototipo con datos ficticios', 'calendar') }}
+  <dl class="indicadores" aria-label="Resumen general de citas">
+    {% for etiqueta, cantidad, simbolo, clase in resumen %}
+    <div class="indicador indicador--{{ clase }}">
+      <span class="indicador-icono">{{ icono(simbolo) }}</span>
+      <dt>{{ etiqueta }}</dt>
+      <dd>{{ cantidad }}</dd>
+    </div>
+    {% endfor %}
+  </dl>
+  <div class="acciones-principales">
+    <a class="boton boton--violeta" href="/pacientes#nuevo">{{ icono('person-plus') }} Registrar paciente ficticio</a>
+    <a class="boton boton--primario" href="/citas/nueva">{{ icono('calendar-plus') }} Nueva cita</a>
+  </div>
+</header>
+
+{% if cupos %}
+<p class="aviso aviso--cupos">{{ icono('calendar-dot') }} <a href="/cupos-liberados">{{ cupos }} {{ 'cupo liberado' if cupos == 1 else 'cupos liberados' }}</a> para reasignar.</p>
+{% endif %}
+
+<section id="agenda" class="tarjeta filtros" aria-labelledby="titulo-agenda">
+  <form method="get" action="/#agenda">
+    <div class="filtros-cabecera">
+      <div class="titulo-seccion">
+        {{ icono('calendar') }}
+        <div>
+          <h2 id="titulo-agenda">Agenda</h2>
+          <p>Combina los filtros para buscar citas. Deja la fecha vacía para ver todos los días.</p>
+        </div>
+      </div>
+      <div class="acciones-filtros">
+        <button class="boton boton--primario actualizar" type="submit">{{ icono('refresh') }} Actualizar agenda</button>
+        <a class="boton boton--borde" href="/#agenda">{{ icono('trash') }} Limpiar filtros</a>
+      </div>
+    </div>
+    <div class="campos campos--filtros">
+      <label for="fecha">Fecha de atención
+        <input type="date" id="fecha" name="fecha" value="{{ fecha }}">
+      </label>
+      <label for="profesional">Profesional
+        <select id="profesional" name="profesional">
+          <option value="">Todos</option>
+          {% for nombre in nombres %}
+          <option value="{{ nombre }}"{% if nombre == profesional %} selected{% endif %}>{{ nombre }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label for="estado">Estado
+        <select id="estado" name="estado">
+          <option value="">Todos</option>
+          {% for clave, etiqueta in estados.items() %}
+          <option value="{{ clave }}"{% if clave == estado %} selected{% endif %}>{{ etiqueta }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+  </form>
+</section>
+
+<section class="tarjeta resultados" aria-label="Citas de la agenda">
+  {% if filas %}
+  <div class="tabla-scroll" tabindex="0" role="region" aria-label="Tabla de citas">
+    <table class="tabla tabla--agenda">
+      <thead>
+        <tr>
+          <th scope="col"><span class="simbolo-numero" aria-hidden="true">#</span> ID</th>
+          <th scope="col">{{ icono('person') }} Paciente</th>
+          <th scope="col">{{ icono('medical') }} Profesional</th>
+          <th scope="col">{{ icono('layers') }} Especialidad</th>
+          <th scope="col">{{ icono('calendar') }} Fecha y hora</th>
+          <th scope="col">{{ icono('pulse') }} Estado</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for id, paciente, profesional, especialidad, fecha, estado in filas %}
+        <tr data-cita="{{ id }}">
+          <th scope="row">{{ id }}</th>
+          <td>{{ paciente }}</td>
+          <td>{{ profesional or 'Sin asignar' }}</td>
+          <td>{{ especialidad or 'Sin asignar' }}</td>
+          <td class="fecha-cita">{{ icono('calendar') }} <time datetime="{{ fecha|replace(' ', 'T') }}">{{ fecha }}</time></td>
+          <td>
+            <span class="estado estado--{{ estado if estado in estados else 'otro' }}">
+              {{ icono({'confirmed': 'check', 'scheduled': 'clock', 'cancelled': 'cross'}.get(estado, 'info')) }}
+              {{ estados.get(estado, estado or 'Sin estado') }}
+            </span>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="vacio">{{ 'No hay citas que coincidan con los filtros seleccionados.' if total else 'Todavía no hay citas registradas.' }}</p>
+  {% endif %}
+  <footer class="resultados-pie">
+    <p>Mostrando <strong>{{ filas|length }}</strong> de <strong>{{ coincidencias }}</strong> citas{% if coincidencias != total %} · {{ total }} registradas{% endif %}</p>
+    {% if anterior or siguiente %}
+    <nav class="paginacion" aria-label="Páginas de la agenda">
+      {% if anterior %}<a href="{{ anterior }}" rel="prev"><span aria-hidden="true">‹</span> Anterior</a>
+      {% else %}<span aria-disabled="true"><span aria-hidden="true">‹</span> Anterior</span>{% endif %}
+      {% for numero, url in enlaces %}
+        {% if numero == actual %}<span aria-current="page" aria-label="Página {{ numero }}">{{ numero }}</span>
+        {% else %}<a href="{{ url }}" aria-label="Página {{ numero }}">{{ numero }}</a>{% endif %}
+      {% endfor %}
+      {% if siguiente %}<a href="{{ siguiente }}" rel="next">Siguiente <span aria-hidden="true">›</span></a>
+      {% else %}<span aria-disabled="true">Siguiente <span aria-hidden="true">›</span></span>{% endif %}
+    </nav>
+    {% endif %}
+  </footer>
+</section>
+{% endblock %}

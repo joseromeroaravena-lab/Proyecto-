@@ -1,0 +1,40 @@
+{% macro icono(nombre) -%}
+<span aria-hidden="true" class="icono icono--{{ nombre }}">{% if nombre == 'gear' %}&#9881;{% endif %}</span>
+{%- endmacro %}
+
+{% macro encabezado(titulo, subtitulo, simbolo) %}
+<div class="encabezado">
+  <span class="encabezado-icono">{{ icono(simbolo) }}</span>
+  <div>
+    <h1>{{ titulo }}</h1>
+    <p>{{ subtitulo }}</p>
+  </div>
+</div>
+{% endmacro %}
+
+{% macro token(csrf) -%}
+<input type="hidden" name="csrf" value="{{ csrf }}">
+{%- endmacro %}
+
+{% macro selector(identificador, etiqueta, opciones, nombre='') %}
+<label for="{{ identificador }}">
+  {{ etiqueta }}
+  <select id="{{ identificador }}" name="{{ nombre or identificador }}" required>
+    <option value="">Selecciona</option>
+    {% for opcion in opciones %}
+    <option value="{{ opcion[0] }}">{{ opcion[1] }}{% if nombre == 'paciente_id' or identificador == 'paciente_id' %} · ID {{ opcion[0] }}{% endif %}</option>
+    {% endfor %}
+  </select>
+</label>
+{% endmacro %}
+
+{% macro si_no(nombre, etiqueta) %}
+<label for="{{ nombre }}">
+  {{ etiqueta }}
+  <select id="{{ nombre }}" name="{{ nombre }}" required>
+    <option value="">Selecciona</option>
+    <option value="true">Sí</option>
+    <option value="false">No</option>
+  </select>
+</label>
+{% endmacro %}
