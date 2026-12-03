@@ -3,8 +3,12 @@ name: CI
 on:
   push:
     branches:
-      - 'feature/**'
-      - '[0-9]+-feature_**'
+      - '[fF][eE][aA][tT][uU][rR][eE]/**'
+      - '[fF][eE][aA][tT][uU][rR][eE]-**'
+      - '[fF][eE][aA][tT][uU][rR][eE]_**'
+      - '[0-9]+-[fF][eE][aA][tT][uU][rR][eE]/**'
+      - '[0-9]+-[fF][eE][aA][tT][uU][rR][eE]-**'
+      - '[0-9]+-[fF][eE][aA][tT][uU][rR][eE]_**'
       - beta
       - master
   pull_request:
@@ -31,10 +35,11 @@ jobs:
         run: |
           case "$TARGET_BRANCH" in
             beta)
-              if [[ "$SOURCE_BRANCH" =~ ^([0-9]+-feature_|feature/).+$ ]]; then
+              shopt -s nocasematch
+              if [[ "$SOURCE_BRANCH" =~ ^([0-9]+-)?feature[-/_].+$ ]]; then
                 exit 0
               fi
-              echo "::error::Abre el PR a beta desde una rama feature/<nombre> o <n>-feature_<nombre>."
+              echo "::error::Para abrir un PR a beta, usa una rama como feature/nombre, Feature-nombre o 4-feature_nombre."
               ;;
             master)
               if [[ "$SOURCE_BRANCH" == beta && "$SOURCE_REPOSITORY" == "$GITHUB_REPOSITORY" ]]; then

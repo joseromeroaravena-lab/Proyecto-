@@ -96,8 +96,10 @@ el paso de build apropiado para estos scripts.
 
 ## Flujo de ramas
 
-1. **Ramas de trabajo.** Crea una rama desde `origin/beta` con el formato
-   `feature/<nombre>` o el formato numerado, como `4-feature_lista_espera`.
+1. **Ramas de trabajo.** Crea una rama desde `origin/beta`. Puedes escribir
+   `feature` en mayúsculas o minúsculas, con `/`, `-` o `_` antes del nombre y
+   un prefijo numérico opcional. Por ejemplo, `feature/front-end`,
+   `Feature-front-end` o `4-feature_lista_espera`.
    Haz los commits y pushes en esa rama y abre un pull request a `beta`.
 2. **`beta`, desarrollo y pruebas.** GitHub exige `Branch flow to beta`,
    `Lint`, `Test` y `Build verification` para integrar el pull request.
