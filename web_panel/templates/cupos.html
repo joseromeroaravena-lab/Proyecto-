@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% from "controles.html" import encabezado, selector, token %}
+{% block contenido %}
+{{ encabezado(titulo, 'Reasignación manual de citas canceladas', 'calendar-dot') }}
+<section class="tarjeta seccion">
+  <h2>Horarios disponibles</h2>
+  {% for cupo, candidatos in cupos %}
+  <article class="cupo">
+    <h3>{{ cupo.fecha }} · {{ cupo.profesional }}</h3>
+    <p>{{ cupo.especialidad }} · Cita cancelada ID {{ cupo.id }}</p>
+    {% if candidatos %}
+    <form class="formulario formulario--en-linea" method="post" action="/cupos-liberados/reasignar">
+      {{ token(csrf) }}
+      <input type="hidden" name="cita_id" value="{{ cupo.id }}">
+      <label for="espera-{{ cupo.id }}">Paciente de la lista de espera
+        <select name="espera_id" id="espera-{{ cupo.id }}" required>
+          <option value="">Selecciona</option>
+          {% for candidato in candidatos %}
+          <option value="{{ candidato.id }}">{{ candidato.paciente }} · ID {{ candidato.patient_id }} · Prioridad {{ candidato.prioridad }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label for="responsable-{{ cupo.id }}">Nombre o alias del responsable
+        <input type="text" name="responsable" id="responsable-{{ cupo.id }}" maxlength="100" required>
+      </label>
+      <button class="boton boton--primario" type="submit">Confirmar reasignación</button>
+    </form>
+    {% else %}
+    <p class="vacio">No hay pacientes elegibles en espera para este cupo.</p>
+    {% endif %}
+  </article>
+  {% else %}
+  <p class="vacio">No hay cupos liberados disponibles.</p>
+  {% endfor %}
+</section>
+
+<div class="doble" id="lista-espera">
+  <section class="tarjeta seccion">
+    <h2>Agregar a la lista de espera</h2>
+    {% if pacientes and especialidades %}
+    <form class="formulario" method="post" action="/cupos-liberados/espera">
+      {{ token(csrf) }}
+      {{ selector('paciente_id', 'Paciente ficticio', pacientes) }}
+      {{ selector('especialidad_id', 'Especialidad', especialidades) }}
+      <label for="prioridad">Prioridad (0 a 10, mayor número primero)
+        <input id="prioridad" type="number" name="prioridad" min="0" max="10" value="0" required>
+      </label>
+      <button class="boton boton--primario" type="submit">Agregar a la lista</button>
+    </form>
+    {% else %}
+    <p class="vacio">Necesitas un paciente ficticio y una especialidad activa.</p>
+    {% endif %}
+  </section>
+  <section class="tarjeta seccion">
+    <h2>Lista de espera</h2>
+    {% if espera %}
+    <div class="tabla-scroll" role="region" aria-label="Lista de espera" tabindex="0">
+      <table class="tabla">
+        <thead><tr><th scope="col">Paciente</th><th scope="col">Especialidad</th><th scope="col">Prioridad</th></tr></thead>
+        <tbody>
+          {% for fila in espera %}
+          <tr><td>{{ fila.paciente }} · ID {{ fila.patient_id }}</td><td>{{ fila.especialidad }}</td><td>{{ fila.prioridad }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="vacio">Todavía no hay pacientes en espera.</p>
+    {% endif %}
+  </section>
+</div>
+
+<section class="tarjeta seccion" id="historial">
+  <h2>Historial de reasignaciones</h2>
+  {% if historial %}
+  <div class="tabla-scroll" role="region" aria-label="Historial de reasignaciones" tabindex="0">
+    <table class="tabla">
+      <thead><tr><th scope="col">Cita cancelada</th><th scope="col">Nueva cita</th><th scope="col">Paciente</th><th scope="col">Horario</th><th scope="col">Responsable</th><th scope="col">Fecha de reasignación</th></tr></thead>
+      <tbody>
+        {% for fila in historial %}
+        <tr>
+          <td>{{ fila.cita_original_id }}</td><td>{{ fila.cita_nueva_id }}</td><td>{{ fila.paciente }}</td>
+          <td>{{ fila.fecha_cita }}</td><td>{{ fila.responsable }}</td><td>{{ fila.fecha_utc|fecha_local }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="vacio">Todavía no hay reasignaciones registradas.</p>
+  {% endif %}
+</section>
+{% endblock %}

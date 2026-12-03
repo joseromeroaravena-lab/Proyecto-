@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "controles.html" import encabezado, icono, selector, token %}
+{% block contenido %}
+{{ encabezado(titulo, 'Registra una atención futura en la agenda simulada', 'calendar-plus') }}
+<section class="tarjeta seccion seccion--formulario">
+  {% if pacientes and profesionales and especialidades %}
+  <form class="formulario" method="post" action="/citas/nueva">
+    {{ token(csrf) }}
+    {{ selector('paciente_id', 'Paciente', pacientes) }}
+    {{ selector('profesional_id', 'Profesional', profesionales) }}
+    {{ selector('especialidad_id', 'Especialidad', especialidades) }}
+    <div class="campos">
+      <label for="fecha">Fecha de atención
+        <input type="date" id="fecha" name="fecha" min="{{ hoy }}" required>
+      </label>
+      <label for="hora">Hora de atención
+        <input type="time" id="hora" name="hora" required>
+      </label>
+    </div>
+    <div class="acciones-formulario">
+      <button type="submit" class="boton boton--primario">{{ icono('calendar-plus') }} Guardar cita</button>
+      <a class="boton boton--borde" href="/#agenda">Volver a la agenda</a>
+    </div>
+  </form>
+  {% else %}
+  <p class="vacio">Necesitas un paciente, un profesional activo y una especialidad activa para agendar.</p>
+  <a class="boton boton--borde" href="/pacientes#nuevo">Registrar paciente ficticio</a>
+  {% endif %}
+</section>
+{% endblock %}
