@@ -518,7 +518,9 @@ def test_migration_repeat_and_rollback(base):
     with sqlite3.connect(base) as db:
         migrar(db)
         migrar(db)
-        assert db.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] == 1
+        assert db.execute(
+            "SELECT count(*) FROM schema_migrations WHERE version = 'whatsapp_v1'"
+        ).fetchone()[0] == 1
         assert db.execute("SELECT count(*) FROM appointments").fetchone()[0] == 1
     ruta = base.with_name("rollback.db")
     with closing(sqlite3.connect(ruta)) as db:

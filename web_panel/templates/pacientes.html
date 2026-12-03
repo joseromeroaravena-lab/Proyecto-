@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from "controles.html" import encabezado, icono, selector, token %}
+{% block contenido %}
+{{ encabezado(titulo, 'Registro de pacientes ficticios y consentimiento de prueba', 'person-plus') }}
+<div class="doble">
+  <section class="tarjeta seccion" id="nuevo">
+    <h2>Registrar paciente ficticio</h2>
+    <form class="formulario" method="post" action="/pacientes">
+      {{ token(csrf) }}
+      <label for="nombre">Nombre completo
+        <input type="text" id="nombre" name="nombre" maxlength="120" required>
+      </label>
+      <label for="telefono">Teléfono de prueba
+        <input type="tel" id="telefono" name="telefono" placeholder="+56900000001" maxlength="40" required>
+      </label>
+      <button type="submit" class="boton boton--primario">{{ icono('person-plus') }} Guardar paciente</button>
+    </form>
+  </section>
+  <section class="tarjeta seccion" id="consentimiento">
+    <h2>Consentimiento de WhatsApp</h2>
+    {% if pacientes %}
+    <form class="formulario" action="/pacientes/consentimiento" method="post">
+      {{ token(csrf) }}
+      {{ selector('paciente_id', 'Paciente ficticio', pacientes) }}
+      <label class="opcion" for="autoriza">
+        <input type="checkbox" name="consentimiento" id="autoriza"> Autoriza recibir mensajes de prueba por WhatsApp
+      </label>
+      <button type="submit" class="boton boton--primario">Guardar consentimiento</button>
+    </form>
+    {% else %}
+    <p class="vacio">Registra un paciente ficticio para gestionar su consentimiento.</p>
+    {% endif %}
+  </section>
+</div>
+<section class="tarjeta seccion">
+  <h2>Pacientes registrados</h2>
+  {% if pacientes %}
+  <div class="tabla-scroll" role="region" aria-label="Pacientes registrados" tabindex="0">
+    <table class="tabla">
+      <thead><tr><th scope="col">ID</th><th scope="col">Paciente</th><th scope="col">Teléfono de prueba</th><th scope="col">WhatsApp autorizado</th></tr></thead>
+      <tbody>
+        {% for id, nombre, telefono, consentimiento in pacientes %}
+        <tr><th scope="row">{{ id }}</th><td>{{ nombre }}</td><td>{{ telefono }}</td><td>{{ 'Sí' if consentimiento else 'No' }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="vacio">Todavía no hay pacientes registrados.</p>
+  {% endif %}
+</section>
+{% endblock %}

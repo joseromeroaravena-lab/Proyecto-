@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "controles.html" import encabezado, selector, si_no, token %}
+{% block contenido %}
+{{ encabezado(titulo, 'Simulación académica con datos sintéticos', 'bars') }}
+<section class="tarjeta seccion">
+  <h2>Calcular indicador simulado</h2>
+  {% if pacientes %}
+  <form class="formulario" method="post" action="/riesgo-inasistencia">
+    {{ token(csrf) }}
+    {{ selector('paciente_id', 'Paciente ficticio', pacientes) }}
+    <div class="campos campos--filtros">
+      {{ si_no('previas', 'Inasistencias previas simuladas') }}
+      {{ si_no('anticipacion', 'Anticipación de al menos 14 días') }}
+      {{ si_no('recordatorio', 'Recordatorio simulado recibido') }}
+    </div>
+    <button class="boton boton--primario" type="submit">Calcular y guardar</button>
+  </form>
+  {% else %}
+  <p class="vacio">Registra un paciente ficticio para calcular un indicador.</p>
+  {% endif %}
+</section>
+<section class="tarjeta seccion" id="indicadores">
+  <h2>Indicadores por paciente</h2>
+  {% if pacientes %}
+  <div class="tabla-scroll" role="region" aria-label="Indicadores por paciente" tabindex="0">
+    <table class="tabla">
+      <thead><tr><th scope="col">Paciente</th><th scope="col">Riesgo simulado</th><th scope="col">Fecha de cálculo</th><th scope="col">Versión</th></tr></thead>
+      <tbody>
+        {% for id, nombre, probabilidad, version, fecha in pacientes %}
+        <tr>
+          <th scope="row">{{ nombre }} · ID {{ id }}</th>
+          {% if probabilidad is not none %}
+          {% set nivel = probabilidad|nivel_riesgo %}
+          <td><span class="estado estado--{{ nivel|lower }}">{{ nivel }} · {{ ('%.1f'|format(probabilidad * 100))|replace('.', ',') }} %</span></td>
+          <td>{{ fecha|fecha_local }}</td><td>{{ version }}</td>
+          {% else %}
+          <td>Sin cálculo</td><td>—</td><td>—</td>
+          {% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="vacio">Todavía no hay pacientes registrados.</p>
+  {% endif %}
+</section>
+{% endblock %}

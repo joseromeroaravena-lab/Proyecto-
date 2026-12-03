@@ -2,6 +2,15 @@
 
 Registro del estado del prototipo CESFAM Bellavista, revisado el 22/11/2026.
 
+## En desarrollo
+
+- Panel HTML y CSS servido por FastAPI con resumen, filtros combinables y
+  paginación de la agenda.
+- Reasignación manual desde la lista de espera, con alertas por citas
+  canceladas e historial de la decisión.
+- Indicador simulado de inasistencia con entrenamiento sintético reproducible,
+  evaluación y registro del último valor por paciente.
+
 ## [0.2.0] — 2026-11-22
 
 ### Instalación local
