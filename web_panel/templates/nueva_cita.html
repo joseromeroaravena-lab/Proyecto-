@@ -1,14 +1,19 @@
 {% extends "base.html" %}
 {% from "controles.html" import encabezado, icono, selector, token %}
 {% block contenido %}
-{{ encabezado(titulo, 'Registra una atención futura en la agenda simulada', 'calendar-plus') }}
+{{ encabezado(titulo, 'Elige una nueva hora para el paciente en espera' if entrada else 'Registra una atención futura en la agenda simulada', 'calendar-plus') }}
 <section class="tarjeta seccion seccion--formulario">
-  {% if pacientes and profesionales and especialidades %}
-  <form class="formulario" method="post" action="/citas/nueva">
+  {% if profesionales and (entrada or (pacientes and especialidades)) %}
+  <form class="formulario" method="post" action="{{ '/cupos-liberados/espera/' ~ espera_id ~ '/agendar' if entrada else '/citas/nueva' }}">
     {{ token(csrf) }}
+    {% if entrada %}
+    <p><strong>Paciente</strong> {{ entrada.paciente }} · ID {{ entrada.patient_id }}</p>
+    <p><strong>Especialidad</strong> {{ entrada.especialidad }}</p>
+    {% else %}
     {{ selector('paciente_id', 'Paciente', pacientes) }}
+    {% endif %}
     {{ selector('profesional_id', 'Profesional', profesionales) }}
-    {{ selector('especialidad_id', 'Especialidad', especialidades) }}
+    {% if not entrada %}{{ selector('especialidad_id', 'Especialidad', especialidades) }}{% endif %}
     <div class="campos">
       <label for="fecha">Fecha de atención
         <input type="date" id="fecha" name="fecha" min="{{ hoy }}" required>
@@ -17,14 +22,24 @@
         <input type="time" id="hora" name="hora" required>
       </label>
     </div>
+    {% if entrada %}
+    <label for="responsable">Nombre o alias del responsable
+      <input type="text" id="responsable" name="responsable" maxlength="100" required>
+    </label>
+    {% endif %}
     <div class="acciones-formulario">
-      <button type="submit" class="boton boton--primario">{{ icono('calendar-plus') }} Guardar cita</button>
-      <a class="boton boton--borde" href="/#agenda">Volver a la agenda</a>
+      <button type="submit" class="boton boton--primario">{{ icono('calendar-plus') }} {{ 'Confirmar nueva hora' if entrada else 'Guardar cita' }}</button>
+      <a class="boton boton--borde" href="{{ '/cupos-liberados#lista-espera' if entrada else '/#agenda' }}">{{ 'Volver a la lista de espera' if entrada else 'Volver a la agenda' }}</a>
     </div>
   </form>
   {% else %}
-  <p class="vacio">Necesitas un paciente, un profesional activo y una especialidad activa para agendar.</p>
-  <a class="boton boton--borde" href="/pacientes#nuevo">Registrar paciente ficticio</a>
+    {% if entrada %}
+    <p class="vacio">Necesitas un profesional activo para asignar la hora.</p>
+    <a class="boton boton--borde" href="/cupos-liberados#lista-espera">Volver a la lista de espera</a>
+    {% else %}
+    <p class="vacio">Necesitas un paciente, un profesional activo y una especialidad activa para agendar.</p>
+    <a class="boton boton--borde" href="/pacientes#nuevo">Registrar paciente ficticio</a>
+    {% endif %}
   {% endif %}
 </section>
 {% endblock %}

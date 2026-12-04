@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "controles.html" import encabezado, icono %}
+{% from "controles.html" import encabezado, icono, token %}
 {% block contenido %}
 <header class="tablero">
   {{ encabezado(titulo, 'Panel administrativo · Prototipo con datos ficticios', 'calendar') }}
@@ -88,6 +88,14 @@
               {{ icono({'confirmed': 'check', 'scheduled': 'clock', 'cancelled': 'cross'}.get(estado, 'info')) }}
               {{ estados.get(estado, estado or 'Sin estado') }}
             </span>
+            {% if id in acciones_inasistencia %}
+            <form method="post" action="/citas/inasistencia" class="accion-inasistencia">
+              {{ token(csrf) }}
+              <input type="hidden" name="cita_id" value="{{ id }}">
+              <button type="submit" class="boton boton--borde"
+                      aria-label="Registrar inasistencia de {{ paciente }} en la cita {{ id }}">Registrar inasistencia</button>
+            </form>
+            {% endif %}
           </td>
         </tr>
         {% endfor %}

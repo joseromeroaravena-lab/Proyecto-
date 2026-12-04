@@ -18,12 +18,12 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from agenda_consultas import ESTADOS, consultar_citas, profesionales_agenda
+from agenda_consultas import ESTADOS, consultar_citas, contar_citas, profesionales_agenda
 from agenda_registro import registrar_cita, registrar_paciente
 from conexion import conectar
 from cupos_servicio import (
-    agregar_espera, candidatos_cupo, cupos_disponibles, historial_reasignaciones,
-    lista_espera, reasignar_cupo,
+    agendar_desde_espera, agregar_espera, candidatos_cupo, cita_pasada, cupos_disponibles,
+    entrada_para_agendar, historial_reasignaciones, lista_espera, reasignar_cupo, registrar_inasistencia,
 )
 from riesgo_simulado import VERSION as VERSION_MODELO
 from riesgo_simulado import calcular, nivel
@@ -33,6 +33,7 @@ from tiempos import SANTIAGO, ahora_utc
 RECURSOS = Path(__file__).resolve().parent / "web_panel"
 PLANTILLAS = Jinja2Templates(directory=RECURSOS / "templates")
 CITAS_POR_PAGINA = 10
+URL_LISTA_ESPERA = "/cupos-liberados#lista-espera"
 
 
 def fecha_local(fecha_iso):
@@ -87,6 +88,17 @@ def especialidades_activas(db):
     return db.execute("SELECT id, name FROM specialties WHERE active = 1 ORDER BY name").fetchall()
 
 
+def profesionales_activos(db):
+    return db.execute("SELECT id, name FROM professionals WHERE active = 1 ORDER BY name").fetchall()
+
+
+def fecha_cita_futura(fecha, hora):
+    fecha_cita = datetime.combine(fecha, hora).replace(second=0, microsecond=0)
+    if hora.tzinfo or fecha_cita <= ahora_utc().astimezone(SANTIAGO).replace(tzinfo=None):
+        return None
+    return fecha_cita.strftime("%Y-%m-%d %H:%M")
+
+
 MINIMO_ID = Annotated[int, Form(gt=0)]
 CON_CSRF = [Depends(verificar_formulario)]
 panel = APIRouter(dependencies=[Depends(exigir_acceso)])
@@ -103,19 +115,25 @@ def agenda(request: Request, fecha: str = "", profesional: str = "", estado: str
         except ValueError:
             return redirigir("/", request, "Selecciona una fecha válida.", "error")
 
+    ahora = ahora_utc()
     with base() as db:
         db.execute("BEGIN")
         nombres = profesionales_agenda(db)
         profesional = profesional if profesional in nombres else ""
         estado = estado if estado in ESTADOS else ""
-        conteos = dict(db.execute("SELECT status, COUNT(*) FROM appointments GROUP BY status").fetchall())
+        conteos = contar_citas(db)
         citas = consultar_citas(db, filtro_fecha, profesional or None, estado or None)
-        cupos = len(cupos_disponibles(db, ahora_utc()))
+        cupos = len(cupos_disponibles(db, ahora))
 
     coincidencias = len(citas)
     paginas = max(1, (coincidencias + CITAS_POR_PAGINA - 1) // CITAS_POR_PAGINA)
     actual = max(1, min(numero, paginas))
     inicio = (actual - 1) * CITAS_POR_PAGINA
+    filas = citas[inicio:inicio + CITAS_POR_PAGINA]
+    acciones_inasistencia = {
+        fila[0] for fila in filas
+        if fila[5] in ("scheduled", "confirmed") and cita_pasada(fila[4], ahora)
+    }
     filtros = {clave: valor for clave, valor in (
         ("fecha", fecha), ("profesional", profesional), ("estado", estado),
     ) if valor}
@@ -134,11 +152,20 @@ def agenda(request: Request, fecha: str = "", profesional: str = "", estado: str
         request, "agenda.html", seccion="inicio", titulo="Agenda simulada de citas",
         resumen=resumen, cupos=cupos, fecha=fecha, nombres=nombres, profesional=profesional,
         estados=ESTADOS, estado=estado, total=total, coincidencias=coincidencias,
-        filas=citas[inicio:inicio + CITAS_POR_PAGINA], actual=actual,
+        filas=filas, acciones_inasistencia=acciones_inasistencia, actual=actual,
         anterior=enlace(actual - 1) if actual > 1 else None,
         siguiente=enlace(actual + 1) if actual < paginas else None,
         enlaces=[(num, enlace(num)) for num in range(max(1, actual - 2), min(paginas, actual + 2) + 1)],
     )
+
+
+@panel.post("/citas/inasistencia", dependencies=CON_CSRF)
+def marcar_inasistencia(request: Request, cita_id: MINIMO_ID):
+    with base() as db:
+        registrada = registrar_inasistencia(db, cita_id, ahora_utc())
+    if not registrada:
+        return redirigir("/#agenda", request, "La cita no está disponible para registrar una inasistencia.", "error")
+    return redirigir(URL_LISTA_ESPERA, request, "Inasistencia registrada. El paciente quedó en lista de espera.")
 
 
 @panel.get("/pacientes", response_class=HTMLResponse)
@@ -180,23 +207,22 @@ def guardar_consentimiento(request: Request, paciente_id: MINIMO_ID,
 def nueva_cita(request: Request):
     with base() as db:
         pacientes = pacientes_registrados(db)
-        profesionales = db.execute("SELECT id, name FROM professionals WHERE active = 1 ORDER BY name").fetchall()
+        profesionales = profesionales_activos(db)
         especialidades = especialidades_activas(db)
     return pagina(
         request, "nueva_cita.html", seccion="inicio", titulo="Nueva cita", pacientes=pacientes,
-        profesionales=profesionales, especialidades=especialidades, hoy=datetime.now(SANTIAGO).date(),
+        profesionales=profesionales, especialidades=especialidades, hoy=ahora_utc().astimezone(SANTIAGO).date(),
     )
 
 
 @panel.post("/citas/nueva", dependencies=CON_CSRF)
 def alta_cita(request: Request, paciente_id: MINIMO_ID, profesional_id: MINIMO_ID,
               especialidad_id: MINIMO_ID, fecha: Annotated[date, Form()], hora: Annotated[time, Form()]):
-    fecha_cita = datetime.combine(fecha, hora).replace(second=0, microsecond=0)
-    if hora.tzinfo or fecha_cita <= datetime.now(SANTIAGO).replace(tzinfo=None):
+    fecha_cita = fecha_cita_futura(fecha, hora)
+    if fecha_cita is None:
         return redirigir("/citas/nueva", request, "Selecciona una fecha y hora futuras.", "error")
     with base() as db, db:
-        cita_id = registrar_cita(db, paciente_id, profesional_id, especialidad_id,
-                                 fecha_cita.strftime("%Y-%m-%d %H:%M"))
+        cita_id = registrar_cita(db, paciente_id, profesional_id, especialidad_id, fecha_cita)
     if cita_id is None:
         return redirigir("/citas/nueva", request,
                          "El horario está ocupado o la selección ya no está disponible.", "error")
@@ -210,24 +236,55 @@ def cupos_liberados(request: Request):
         cupos = [(cupo, candidatos_cupo(db, cupo["patient_id"], cupo["especialidad"], cupo["fecha"]))
                  for cupo in cupos_disponibles(db, ahora_utc())]
         espera = lista_espera(db)
+        canceladas = consultar_citas(db, estado="cancelled")
         historial = historial_reasignaciones(db)
         pacientes = pacientes_registrados(db)
         especialidades = especialidades_activas(db)
     return pagina(
-        request, "cupos.html", seccion="cupos", titulo="Cupos liberados", cupos=cupos, espera=espera,
-        historial=historial, pacientes=pacientes, especialidades=especialidades,
+        request, "cupos.html", seccion="cupos", titulo="Cupos y lista de espera", cupos=cupos, espera=espera,
+        canceladas=canceladas[::-1], historial=historial, pacientes=pacientes, especialidades=especialidades,
     )
 
 
 @panel.post("/cupos-liberados/espera", dependencies=CON_CSRF)
 def alta_en_espera(request: Request, paciente_id: MINIMO_ID, especialidad_id: MINIMO_ID,
                    prioridad: Annotated[int, Form(ge=0, le=10)]):
-    destino = "/cupos-liberados#lista-espera"
+    destino = URL_LISTA_ESPERA
     with base() as db, db:
         agregado = agregar_espera(db, paciente_id, especialidad_id, prioridad)
     if not agregado:
         return redirigir(destino, request, "La entrada ya existe o la selección no está disponible.", "error")
     return redirigir(destino, request, "Paciente agregado a la lista de espera.")
+
+
+@panel.get("/cupos-liberados/espera/{espera_id}/agendar", response_class=HTMLResponse)
+def nueva_cita_desde_espera(request: Request, espera_id: int):
+    with base() as db:
+        entrada = entrada_para_agendar(db, espera_id)
+        profesionales = profesionales_activos(db)
+    if entrada is None:
+        return redirigir(URL_LISTA_ESPERA, request, "La entrada o su especialidad ya no está disponible.", "error")
+    return pagina(
+        request, "nueva_cita.html", seccion="cupos", titulo="Asignar nueva hora", entrada=entrada,
+        espera_id=espera_id, profesionales=profesionales, hoy=ahora_utc().astimezone(SANTIAGO).date(),
+    )
+
+
+@panel.post("/cupos-liberados/espera/{espera_id}/agendar", dependencies=CON_CSRF)
+def confirmar_cita_desde_espera(
+    request: Request, espera_id: int, profesional_id: MINIMO_ID, fecha: Annotated[date, Form()],
+    hora: Annotated[time, Form()], responsable: Annotated[str, Form(max_length=100)],
+):
+    destino = f"/cupos-liberados/espera/{espera_id}/agendar"
+    responsable = responsable.strip()
+    fecha_cita = fecha_cita_futura(fecha, hora)
+    if not responsable or fecha_cita is None:
+        return redirigir(destino, request, "Selecciona una fecha y hora futuras e indica el responsable.", "error")
+    with base() as db:
+        nueva = agendar_desde_espera(db, espera_id, profesional_id, fecha_cita, responsable)
+    if nueva is None:
+        return redirigir(destino, request, "El horario está ocupado o la selección ya no está disponible.", "error")
+    return redirigir("/cupos-liberados#historial", request, f"Nueva cita ID {nueva} guardada como Programada.")
 
 
 @panel.post("/cupos-liberados/reasignar", dependencies=CON_CSRF)

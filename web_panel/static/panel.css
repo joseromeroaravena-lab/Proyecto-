@@ -298,7 +298,8 @@ select {
 .estado--scheduled { color: #092869; background: #d1e3ff; }
 .estado--confirmed, .estado--bajo { color: #10451d; background: #cef5d4; }
 .estado--cancelled, .estado--alto { color: #7e141d; background: #ffd3dc; }
-.estado--medio { color: #70410b; background: #ffedc6; }
+.estado--medio, .estado--no_show { color: #70410b; background: #ffedc6; }
+.accion-inasistencia { margin-top: 8px; }
 
 @media (min-width: 1460px) {
   .acciones-principales .boton { white-space: nowrap; }
