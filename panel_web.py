@@ -18,15 +18,16 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from agenda_consultas import ESTADOS, consultar_citas, contar_citas, profesionales_agenda
+from agenda_consultas import ESTADOS, consultar_citas, contar_citas, historiales_asistencia, profesionales_agenda
 from agenda_registro import registrar_cita, registrar_paciente
+from citas_servicio import cita_pasada, registrar_asistencia
 from conexion import conectar
 from cupos_servicio import (
-    agendar_desde_espera, agregar_espera, candidatos_cupo, cita_pasada, cupos_disponibles,
+    agendar_desde_espera, agregar_espera, candidatos_cupo, cupos_disponibles,
     entrada_para_agendar, historial_reasignaciones, lista_espera, reasignar_cupo, registrar_inasistencia,
 )
 from riesgo_simulado import VERSION as VERSION_MODELO
-from riesgo_simulado import calcular, nivel
+from riesgo_simulado import CITAS_HISTORIAL, UMBRAL_MEDIO, calcular, nivel
 from tiempos import SANTIAGO, ahora_utc
 
 
@@ -84,6 +85,13 @@ def pacientes_registrados(db):
     return db.execute("SELECT id, name, phone, consent_whatsapp FROM patients ORDER BY name, id").fetchall()
 
 
+def riesgos_por_paciente(historiales):
+    return {
+        paciente_id: calcular(len(citas), sum(cita["inasistencia"] for cita in citas))
+        for paciente_id, citas in historiales.items()
+    }
+
+
 def especialidades_activas(db):
     return db.execute("SELECT id, name FROM specialties WHERE active = 1 ORDER BY name").fetchall()
 
@@ -130,7 +138,7 @@ def agenda(request: Request, fecha: str = "", profesional: str = "", estado: str
     actual = max(1, min(numero, paginas))
     inicio = (actual - 1) * CITAS_POR_PAGINA
     filas = citas[inicio:inicio + CITAS_POR_PAGINA]
-    acciones_inasistencia = {
+    acciones_resultado = {
         fila[0] for fila in filas
         if fila[5] in ("scheduled", "confirmed") and cita_pasada(fila[4], ahora)
     }
@@ -152,11 +160,20 @@ def agenda(request: Request, fecha: str = "", profesional: str = "", estado: str
         request, "agenda.html", seccion="inicio", titulo="Agenda simulada de citas",
         resumen=resumen, cupos=cupos, fecha=fecha, nombres=nombres, profesional=profesional,
         estados=ESTADOS, estado=estado, total=total, coincidencias=coincidencias,
-        filas=filas, acciones_inasistencia=acciones_inasistencia, actual=actual,
+        filas=filas, acciones_resultado=acciones_resultado, actual=actual,
         anterior=enlace(actual - 1) if actual > 1 else None,
         siguiente=enlace(actual + 1) if actual < paginas else None,
         enlaces=[(num, enlace(num)) for num in range(max(1, actual - 2), min(paginas, actual + 2) + 1)],
     )
+
+
+@panel.post("/citas/asistencia", dependencies=CON_CSRF)
+def marcar_asistencia(request: Request, cita_id: MINIMO_ID):
+    with base() as db:
+        registrada = registrar_asistencia(db, cita_id, ahora_utc())
+    if not registrada:
+        return redirigir("/#agenda", request, "La cita no está disponible para registrar una asistencia.", "error")
+    return redirigir("/#agenda", request, "Asistencia registrada.")
 
 
 @panel.post("/citas/inasistencia", dependencies=CON_CSRF)
@@ -171,8 +188,14 @@ def marcar_inasistencia(request: Request, cita_id: MINIMO_ID):
 @panel.get("/pacientes", response_class=HTMLResponse)
 def pacientes(request: Request):
     with base() as db:
+        db.execute("BEGIN")
         filas = pacientes_registrados(db)
-    return pagina(request, "pacientes.html", seccion="pacientes", titulo="Pacientes", pacientes=filas)
+        riesgos = riesgos_por_paciente(historiales_asistencia(db, ahora_utc(), CITAS_HISTORIAL))
+    avisos = sum(probabilidad >= UMBRAL_MEDIO for probabilidad in riesgos.values())
+    return pagina(
+        request, "pacientes.html", seccion="pacientes", titulo="Pacientes", pacientes=filas,
+        riesgos=riesgos, avisos_riesgo=avisos,
+    )
 
 
 @panel.post("/pacientes", dependencies=CON_CSRF)
@@ -301,30 +324,19 @@ def confirmar_reasignacion(request: Request, cita_id: MINIMO_ID, espera_id: MINI
 
 
 @panel.get("/riesgo-inasistencia", response_class=HTMLResponse)
-def riesgo(request: Request):
+def riesgo(request: Request, paciente_id: int | None = None):
     with base() as db:
-        filas = db.execute("""
-            SELECT p.id, p.name, r.probabilidad, r.version, r.fecha_utc
-            FROM patients AS p LEFT JOIN riesgo_simulado AS r ON r.paciente_id = p.id
-            ORDER BY p.name, p.id
-        """).fetchall()
-    return pagina(request, "riesgo.html", seccion="riesgo", titulo="Riesgo de inasistencia", pacientes=filas)
-
-
-@panel.post("/riesgo-inasistencia", dependencies=CON_CSRF)
-def calcular_riesgo(request: Request, paciente_id: MINIMO_ID, previas: Annotated[bool, Form()],
-                    anticipacion: Annotated[bool, Form()], recordatorio: Annotated[bool, Form()]):
-    probabilidad = calcular((previas, anticipacion, not recordatorio))
-    with base() as db, db:
-        resultado = db.execute("""
-            INSERT INTO riesgo_simulado (paciente_id, probabilidad, version, fecha_utc)
-            SELECT id, ?, ?, ? FROM patients WHERE id = ?
-            ON CONFLICT (paciente_id) DO UPDATE SET probabilidad = excluded.probabilidad,
-                version = excluded.version, fecha_utc = excluded.fecha_utc
-        """, (probabilidad, VERSION_MODELO, ahora_utc().isoformat(), paciente_id))
-    if resultado.rowcount != 1:
-        return redirigir("/riesgo-inasistencia", request, "El paciente ya no está disponible.", "error")
-    return redirigir("/riesgo-inasistencia#indicadores", request, "Indicador simulado guardado.")
+        db.execute("BEGIN")
+        filas = pacientes_registrados(db)
+        paciente = next((fila for fila in filas if fila[0] == paciente_id), None)
+        if paciente_id is not None and paciente is None:
+            return redirigir("/riesgo-inasistencia", request, "El paciente ya no está disponible.", "error")
+        historiales = historiales_asistencia(db, ahora_utc(), CITAS_HISTORIAL, paciente_id)
+    return pagina(
+        request, "riesgo.html", seccion="riesgo", titulo="Riesgo de inasistencia", pacientes=filas,
+        paciente=paciente, historial=historiales.get(paciente_id, ()), riesgos=riesgos_por_paciente(historiales),
+        version=VERSION_MODELO, limite_historial=CITAS_HISTORIAL,
+    )
 
 
 @panel.get("/configuracion", response_class=HTMLResponse)

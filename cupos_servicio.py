@@ -1,4 +1,5 @@
 from agenda_registro import registrar_cita
+from citas_servicio import cita_sin_resultado
 from tiempos import SANTIAGO, ahora_utc, instante
 
 
@@ -114,29 +115,13 @@ def candidatos_cupo(db, paciente_original, especialidad, fecha):
     """, (especialidad, paciente_original, fecha)).fetchall()
 
 
-def cita_pasada(fecha, ahora):
-    try:
-        return instante(fecha, local=True) < ahora
-    except (ValueError, OverflowError):
-        return False
-
-
 def registrar_inasistencia(db, cita_id, ahora=None):
     ahora = ahora or ahora_utc()
     with db:
         db.execute("BEGIN IMMEDIATE")
-        cita = db.execute("""
-            SELECT appointment_date FROM appointments
-            WHERE id = ? AND status IN ('scheduled', 'confirmed')
-        """, (cita_id,)).fetchone()
-        if cita is None or not cita_pasada(cita[0], ahora):
+        if not cita_sin_resultado(db, cita_id, ahora):
             return False
-        registrada = db.execute("""
-            INSERT INTO citas_inasistidas (cita_id, fecha_utc) VALUES (?, ?)
-            ON CONFLICT (cita_id) DO NOTHING
-        """, (cita_id, ahora.isoformat()))
-        if registrada.rowcount != 1:
-            return False
+        db.execute("INSERT INTO citas_inasistidas (cita_id, fecha_utc) VALUES (?, ?)", (cita_id, ahora.isoformat()))
         db.execute(VINCULAR_ESPERA_POR_CITA.format(cita_id=":cita_id"), {"cita_id": cita_id})
         db.execute(ALTA_ESPERA_POR_CITA.format(cita_id=":cita_id"), {"cita_id": cita_id})
     return True

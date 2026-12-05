@@ -27,6 +27,7 @@ TABLAS_REQUERIDAS = {
     "waitlist",
     "offers",
     "cupos_reasignados",
+    "citas_asistidas",
     "citas_inasistidas",
     "citas_agendadas_desde_espera",
     "riesgo_simulado",

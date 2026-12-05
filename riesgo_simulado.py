@@ -1,61 +1,111 @@
-"""Modelo reproducible de demostración, entrenado con casos generados en memoria."""
+"""Modelo de riesgo reproducible basado en resultados de citas previas."""
 
+import json
+from collections import Counter
 from functools import lru_cache
-from math import prod
+from itertools import count
 from random import Random
+from typing import NamedTuple
 
-VERSION = "sintetico-v1"
+VERSION = "sintetico-v2"
+CITAS_HISTORIAL = 5
+UMBRAL_MEDIO = 0.33
+UMBRAL_ALTO = 0.66
+
+CONJUNTOS = {"entrenamiento": (42, 2000), "validacion": (43, 500), "prueba": (44, 300)}
+CUPOS_PRUEBA = {True: 69, False: 231}
 
 
-def casos_sinteticos():
-    generador = Random(42)
-    for _ in range(1000):
-        previas, anticipacion, sin_recordatorio = (bool(generador.getrandbits(1)) for _ in range(3))
-        probabilidad = 0.08 + 0.35 * previas + 0.18 * anticipacion + 0.25 * sin_recordatorio
-        yield (previas, anticipacion, sin_recordatorio), generador.random() < probabilidad
+class CasoSintetico(NamedTuple):
+    paciente_id: str
+    total_previas: int
+    inasistencias_previas: int
+    inasistencia: bool
+
+
+def casos_sinteticos(conjunto):
+    semilla, cantidad = CONJUNTOS[conjunto]
+    generador = Random(semilla)
+    distribucion = Counter()
+    casos = []
+    for identificador in count(1):
+        total = generador.randint(1, CITAS_HISTORIAL)
+        probabilidad = 0.80 if generador.random() < 0.25 else 0.04
+        previas = sum(generador.random() < probabilidad for _ in range(total))
+        etiqueta = generador.random() < probabilidad
+        if conjunto == "prueba" and distribucion[etiqueta] >= CUPOS_PRUEBA[etiqueta]:
+            continue
+        casos.append(CasoSintetico(f"{conjunto}-{identificador}", total, previas, etiqueta))
+        distribucion[etiqueta] += 1
+        if len(casos) == cantidad:
+            return casos
 
 
 @lru_cache(maxsize=1)
 def entrenar():
-    muestra = list(casos_sinteticos())[:800]
-    modelo = []
-    for clase in (False, True):
-        grupo = [variables for variables, etiqueta in muestra if etiqueta == clase]
-        probabilidades = tuple((sum(columna) + 1) / (len(grupo) + 2) for columna in zip(*grupo))
-        modelo.append((len(grupo) / len(muestra), probabilidades))
-    return tuple(modelo)
+    totales = Counter()
+    inasistencias = Counter()
+    for caso in casos_sinteticos("entrenamiento"):
+        historial = (caso.total_previas, caso.inasistencias_previas)
+        totales[historial] += 1
+        inasistencias[historial] += caso.inasistencia
+    probabilidades = {
+        historial: (inasistencias[historial] + 1) / (total + 2)
+        for historial, total in totales.items()
+    }
+    global_suavizada = (sum(inasistencias.values()) + 1) / (sum(totales.values()) + 2)
+    return probabilidades, global_suavizada
 
 
-def calcular(variables):
-    negativa, positiva = (
-        prior * prod(p if presente else 1 - p for p, presente in zip(probabilidades, variables))
-        for prior, probabilidades in entrenar()
-    )
-    return positiva / (negativa + positiva)
+def calcular(total_previas, inasistencias_previas):
+    if total_previas == 0:
+        return None
+    probabilidades, global_suavizada = entrenar()
+    return probabilidades.get((total_previas, inasistencias_previas), global_suavizada)
 
 
 def nivel(probabilidad):
-    if probabilidad < 0.33:
+    if probabilidad < UMBRAL_MEDIO:
         return "Bajo"
-    if probabilidad < 0.66:
+    if probabilidad < UMBRAL_ALTO:
         return "Medio"
     return "Alto"
 
 
-def evaluar():
-    evaluacion = list(casos_sinteticos())[800:]
-    vp = vn = fp = fn = 0
-    for variables, etiqueta in evaluacion:
-        prediccion = calcular(variables) >= 0.5
-        vp += prediccion and etiqueta
-        vn += not prediccion and not etiqueta
-        fp += prediccion and not etiqueta
-        fn += not prediccion and etiqueta
+def metricas_clase(aciertos, falsas_detecciones, omisiones):
+    predicciones = aciertos + falsas_detecciones
+    reales = aciertos + omisiones
     return {
-        "exactitud": (vp + vn) / len(evaluacion),
-        "exactitud_balanceada": (vp / (vp + fn) + vn / (vn + fp)) / 2,
-        "verdaderos_positivos": vp,
-        "verdaderos_negativos": vn,
-        "falsos_positivos": fp,
-        "falsos_negativos": fn,
+        "precision": aciertos / predicciones if predicciones else 0.0,
+        "recall": aciertos / reales if reales else 0.0,
+        "f1": 2 * aciertos / (predicciones + reales) if predicciones + reales else 0.0,
     }
+
+
+def evaluar(conjunto="prueba"):
+    casos = casos_sinteticos(conjunto)
+    matriz = Counter(
+        (caso.inasistencia, calcular(caso.total_previas, caso.inasistencias_previas) >= UMBRAL_MEDIO)
+        for caso in casos
+    )
+    vp, vn = matriz[True, True], matriz[False, False]
+    fp, fn = matriz[False, True], matriz[True, False]
+    return {
+        "total": len(casos),
+        "umbral": UMBRAL_MEDIO,
+        "exactitud": (vp + vn) / len(casos),
+        "inasistencia": metricas_clase(vp, fp, fn),
+        "asistencia": metricas_clase(vn, fn, fp),
+        "matriz": {
+            "verdaderos_positivos": vp, "verdaderos_negativos": vn,
+            "falsos_positivos": fp, "falsos_negativos": fn,
+        },
+    }
+
+
+if __name__ == "__main__":
+    print(json.dumps({
+        "version": VERSION,
+        "validacion": evaluar("validacion"),
+        "prueba": evaluar(),
+    }, ensure_ascii=False, indent=2))

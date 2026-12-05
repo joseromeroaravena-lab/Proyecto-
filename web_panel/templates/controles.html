@@ -28,13 +28,15 @@
 </label>
 {% endmacro %}
 
-{% macro si_no(nombre, etiqueta) %}
-<label for="{{ nombre }}">
-  {{ etiqueta }}
-  <select id="{{ nombre }}" name="{{ nombre }}" required>
-    <option value="">Selecciona</option>
-    <option value="true">Sí</option>
-    <option value="false">No</option>
-  </select>
-</label>
+{% macro indicador_riesgo(probabilidad) %}
+{% if probabilidad is none %}
+<span>Sin historial</span>
+{% else %}
+{% set nivel = probabilidad|nivel_riesgo|lower %}
+<span class="estado estado--{{ nivel }}">Riesgo {{ nivel }} · {{ ('%.1f'|format(probabilidad * 100))|replace('.', ',') }} %</span>
+{% endif %}
+{% endmacro %}
+
+{% macro historial_paciente(paciente_id, nombre) %}
+<a href="/riesgo-inasistencia?paciente_id={{ paciente_id }}" aria-label="Ver historial de {{ nombre }}">Ver historial</a>
 {% endmacro %}

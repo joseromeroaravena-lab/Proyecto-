@@ -1,41 +1,52 @@
 {% extends "base.html" %}
-{% from "controles.html" import encabezado, selector, si_no, token %}
+{% from "controles.html" import encabezado, historial_paciente, indicador_riesgo %}
 {% block contenido %}
 {{ encabezado(titulo, 'Simulación académica con datos sintéticos', 'bars') }}
+
+{% if paciente %}
 <section class="tarjeta seccion">
-  <h2>Calcular indicador simulado</h2>
-  {% if pacientes %}
-  <form class="formulario" method="post" action="/riesgo-inasistencia">
-    {{ token(csrf) }}
-    {{ selector('paciente_id', 'Paciente ficticio', pacientes) }}
-    <div class="campos campos--filtros">
-      {{ si_no('previas', 'Inasistencias previas simuladas') }}
-      {{ si_no('anticipacion', 'Anticipación de al menos 14 días') }}
-      {{ si_no('recordatorio', 'Recordatorio simulado recibido') }}
-    </div>
-    <button class="boton boton--primario" type="submit">Calcular y guardar</button>
-  </form>
+  <h2>{{ paciente[1] }} · ID {{ paciente[0] }}</h2>
+  <p>{{ indicador_riesgo(riesgos.get(paciente[0])) }}</p>
+  {% if historial %}
+  {% set faltas = historial|selectattr('inasistencia')|list|length %}
+  <p>{{ faltas }} {{ 'inasistencia' if faltas == 1 else 'inasistencias' }}
+    en {{ historial|length }} {{ 'cita con resultado registrado' if historial|length == 1 else 'citas con resultado registrado' }}
+    · Modelo {{ version }}</p>
+  <div class="tabla-scroll" role="region" aria-label="Historial usado para el cálculo" tabindex="0">
+    <table class="tabla">
+      <thead><tr><th scope="col">ID de cita</th><th scope="col">Fecha y hora</th><th scope="col">Resultado</th></tr></thead>
+      <tbody>
+        {% for cita in historial %}
+        <tr data-cita-historial="{{ cita.id }}">
+          <th scope="row">{{ cita.id }}</th>
+          <td><time datetime="{{ cita.fecha|replace(' ', 'T') }}">{{ cita.fecha }}</time></td>
+          <td>{{ 'Inasistencia' if cita.inasistencia else 'Asistió' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
   {% else %}
-  <p class="vacio">Registra un paciente ficticio para calcular un indicador.</p>
+  <p class="vacio">El indicador estará disponible al registrar una asistencia o inasistencia en la agenda.</p>
   {% endif %}
+  <div class="acciones-formulario">
+    <a class="boton boton--borde" href="/pacientes">Volver a Pacientes</a>
+  </div>
 </section>
+{% else %}
 <section class="tarjeta seccion" id="indicadores">
   <h2>Indicadores por paciente</h2>
+  <p>Se calculan con las últimas {{ limite_historial }} citas con resultado registrado.</p>
   {% if pacientes %}
   <div class="tabla-scroll" role="region" aria-label="Indicadores por paciente" tabindex="0">
     <table class="tabla">
-      <thead><tr><th scope="col">Paciente</th><th scope="col">Riesgo simulado</th><th scope="col">Fecha de cálculo</th><th scope="col">Versión</th></tr></thead>
+      <thead><tr><th scope="col">Paciente</th><th scope="col">Riesgo simulado</th><th scope="col">Historial</th></tr></thead>
       <tbody>
-        {% for id, nombre, probabilidad, version, fecha in pacientes %}
+        {% for id, nombre, _, _ in pacientes %}
         <tr>
           <th scope="row">{{ nombre }} · ID {{ id }}</th>
-          {% if probabilidad is not none %}
-          {% set nivel = probabilidad|nivel_riesgo %}
-          <td><span class="estado estado--{{ nivel|lower }}">{{ nivel }} · {{ ('%.1f'|format(probabilidad * 100))|replace('.', ',') }} %</span></td>
-          <td>{{ fecha|fecha_local }}</td><td>{{ version }}</td>
-          {% else %}
-          <td>Sin cálculo</td><td>—</td><td>—</td>
-          {% endif %}
+          <td>{{ indicador_riesgo(riesgos.get(id)) }}</td>
+          <td>{% if id in riesgos %}{{ historial_paciente(id, nombre) }}{% else %}—{% endif %}</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -45,4 +56,5 @@
   <p class="vacio">Todavía no hay pacientes registrados.</p>
   {% endif %}
 </section>
+{% endif %}
 {% endblock %}

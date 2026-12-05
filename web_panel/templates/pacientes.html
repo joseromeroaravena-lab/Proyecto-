@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "controles.html" import encabezado, icono, selector, token %}
+{% from "controles.html" import encabezado, historial_paciente, indicador_riesgo, selector, token %}
 {% block contenido %}
 {{ encabezado(titulo, 'Registro de pacientes ficticios y consentimiento de prueba', 'person-plus') }}
 <div class="doble">
@@ -34,13 +34,20 @@
 </div>
 <section class="tarjeta seccion">
   <h2>Pacientes registrados</h2>
+  {% if avisos_riesgo %}
+  <p class="aviso aviso--cupos" role="status">{{ avisos_riesgo }} {{ 'paciente con' if avisos_riesgo == 1 else 'pacientes con' }} riesgo medio o alto de inasistencia.</p>
+  {% endif %}
   {% if pacientes %}
   <div class="tabla-scroll" role="region" aria-label="Pacientes registrados" tabindex="0">
     <table class="tabla">
-      <thead><tr><th scope="col">ID</th><th scope="col">Paciente</th><th scope="col">Teléfono de prueba</th><th scope="col">WhatsApp autorizado</th></tr></thead>
+      <thead><tr><th scope="col">ID</th><th scope="col">Paciente</th><th scope="col">Teléfono de prueba</th><th scope="col">WhatsApp autorizado</th><th scope="col">Riesgo de inasistencia</th><th scope="col">Historial</th></tr></thead>
       <tbody>
         {% for id, nombre, telefono, consentimiento in pacientes %}
-        <tr><th scope="row">{{ id }}</th><td>{{ nombre }}</td><td>{{ telefono }}</td><td>{{ 'Sí' if consentimiento else 'No' }}</td></tr>
+        <tr>
+          <th scope="row">{{ id }}</th><td>{{ nombre }}</td><td>{{ telefono }}</td><td>{{ 'Sí' if consentimiento else 'No' }}</td>
+          <td>{{ indicador_riesgo(riesgos.get(id)) }}</td>
+          <td>{% if id in riesgos %}{{ historial_paciente(id, nombre) }}{% else %}—{% endif %}</td>
+        </tr>
         {% endfor %}
       </tbody>
     </table>

@@ -11,12 +11,14 @@ from fastapi.testclient import TestClient
 import conexion
 import cupos_servicio
 import panel_web
+from citas_servicio import registrar_asistencia
 from crear_base import crear_base
-from cupos_servicio import agregar_espera, reasignar_cupo
+from cupos_servicio import agregar_espera, reasignar_cupo, registrar_inasistencia
 from migrar_panel import VERSION as MIGRACION
 from migrar_panel import migrar
 from panel_web import crear_app
-from riesgo_simulado import calcular, evaluar, nivel
+from riesgo_simulado import VERSION as VERSION_MODELO
+from riesgo_simulado import calcular, casos_sinteticos, evaluar, nivel
 from simular_respuesta import registrar_respuesta
 from tiempos import SANTIAGO
 
@@ -252,23 +254,101 @@ def test_inasistencia_se_registra_explicitamente_y_agrega_a_espera(navegador):
         """).fetchall() == [(2, 2)]
 
 
-def test_riesgo_simulado_actualiza_resultados_y_conserva_version(navegador):
+def test_riesgo_automatico_actualiza_avisos_al_registrar_resultados(navegador):
     csrf = entrar(navegador)
-    assert navegador.get("/riesgo-inasistencia").text.count("Sin cálculo") == 3
-    datos = {"csrf": csrf, "paciente_id": 1, "previas": "true", "anticipacion": "true", "recordatorio": "false"}
-    resultado = navegador.post("/riesgo-inasistencia", data=datos)
-    assert "Indicador simulado guardado" in resultado.text
-    assert "sintetico-v1" in resultado.text and "Alto · " in resultado.text
-    assert resultado.text.count("Sin cálculo") == 2
-    resultado = navegador.post("/riesgo-inasistencia", data={**datos, "previas": "false", "anticipacion": "false",
-                                                           "recordatorio": "true"})
-    assert "Bajo · " in resultado.text
+    with closing(conexion.conectar()) as db, db:
+        db.execute("UPDATE appointments SET appointment_date = '2040-06-01 10:00' WHERE id = 1")
+        db.execute("""
+            INSERT INTO appointments (id, patient_id, specialty, professional, appointment_date, status)
+            VALUES (10, 1, 'Medicina General', 'Profesional demo', '2040-06-02 10:00', 'confirmed')
+        """)
+        db.execute("""
+            INSERT INTO riesgo_simulado VALUES (1, 0.99, 'sintetico-v1', '2040-06-01T13:00:00+00:00')
+        """)
+    inicial = navegador.get("/pacientes").text
+    assert inicial.count("Sin historial") == 3 and "riesgo medio o alto de inasistencia" not in inicial
+    agenda = navegador.get("/").text
+    assert "Registrar asistencia" in agenda and "Registrar inasistencia" in agenda
+
+    assert "Inasistencia registrada" in navegador.post(
+        "/citas/inasistencia", data={"csrf": csrf, "cita_id": 1},
+    ).text
+    pacientes = navegador.get("/pacientes").text
+    alto = f"{calcular(1, 1) * 100:.1f}".replace(".", ",")
+    assert f"Riesgo alto · {alto} %" in pacientes
+    assert "1 paciente con riesgo medio o alto de inasistencia" in pacientes
+    assert 'href="/riesgo-inasistencia?paciente_id=1"' in pacientes
+
+    datos = {"csrf": csrf, "cita_id": 10}
+    assert navegador.post("/citas/asistencia", data={**datos, "csrf": "incorrecto"}).status_code == 403
+    asistencia = navegador.post("/citas/asistencia", data=datos)
+    assert "Asistencia registrada." in asistencia.text and "estado--attended" in asistencia.text
+    assert "La cita no está disponible" in navegador.post("/citas/inasistencia", data=datos).text
+    assert "La cita no está disponible" in navegador.post("/citas/asistencia", data=datos).text
+    medio = f"{calcular(2, 1) * 100:.1f}".replace(".", ",")
+    assert f"Riesgo medio · {medio} %" in navegador.get("/pacientes").text
+    detalle = navegador.get("/riesgo-inasistencia", params={"paciente_id": 1}).text
+    assert VERSION_MODELO in detalle and re.search(r"1 inasistencia\s+en 2 citas", detalle)
+    assert re.findall(r'data-cita-historial="(\d+)"', detalle) == ["10", "1"]
+    assert ">Asistió</td>" in detalle and ">Inasistencia</td>" in detalle
     with closing(conexion.conectar()) as db:
-        probabilidad, version, fecha = db.execute("SELECT probabilidad, version, fecha_utc FROM riesgo_simulado").fetchone()
-    assert probabilidad == calcular((False, False, False))
-    assert version == "sintetico-v1" and datetime.fromisoformat(fecha).tzinfo is not None
-    assert nivel(calcular((True, False, False))) == "Medio"
-    assert evaluar()["exactitud"] == 0.675
+        assert db.execute("SELECT cita_id FROM citas_asistidas").fetchall() == [(10,)]
+        assert db.execute("SELECT cita_id FROM citas_inasistidas").fetchall() == [(1,)]
+
+
+def test_riesgo_usa_los_cinco_resultados_mas_recientes(navegador):
+    csrf = entrar(navegador)
+    with closing(conexion.conectar()) as db, db:
+        db.executemany("""
+            INSERT INTO appointments (id, patient_id, specialty, professional, appointment_date, status)
+            VALUES (?, 1, 'Medicina General', 'Profesional demo', ?, ?)
+        """, [
+            *((ident, f"2040-05-{ident + 10} 10:00", "scheduled") for ident in range(10, 16)),
+            (16, "2040-06-04 10:00", "cancelled"),
+            (17, "2040-06-03 10:00", "confirmed"),
+        ])
+        fecha_registro = "2040-06-04T13:00:00+00:00"
+        db.executemany("INSERT INTO citas_asistidas VALUES (?, ?)", [(i, fecha_registro) for i in (11, 12, 13, 15)])
+        db.executemany("INSERT INTO citas_inasistidas VALUES (?, ?)", [(i, fecha_registro) for i in (10, 14)])
+    for cita_id in (1, 16):
+        registro = navegador.post("/citas/asistencia", data={"csrf": csrf, "cita_id": cita_id})
+        assert "La cita no está disponible" in registro.text
+    detalle = navegador.get("/riesgo-inasistencia", params={"paciente_id": 1}).text
+    assert re.findall(r'data-cita-historial="(\d+)"', detalle) == ["15", "14", "13", "12", "11"]
+    assert re.search(r"1 inasistencia\s+en 5 citas", detalle) and "Riesgo bajo" in detalle
+    assert "riesgo medio o alto de inasistencia" not in navegador.get("/pacientes").text
+
+
+def test_registro_simultaneo_de_asistencia_e_inasistencia_es_exclusivo(db_panel):
+    with closing(conexion.conectar()) as db, db:
+        db.execute("UPDATE appointments SET appointment_date = '2040-06-04 10:00' WHERE id = 1")
+    barrera = Barrier(2)
+
+    def intentar(registrar):
+        with closing(conexion.conectar()) as db:
+            barrera.wait(timeout=5)
+            return registrar(db, 1, FECHA_BASE.astimezone(timezone.utc))
+
+    with ThreadPoolExecutor(max_workers=2) as grupo:
+        resultados = list(grupo.map(intentar, (registrar_asistencia, registrar_inasistencia)))
+    assert sorted(resultados) == [False, True]
+    with closing(conexion.conectar()) as db:
+        assert db.execute("""
+            SELECT cita_id FROM citas_asistidas UNION ALL SELECT cita_id FROM citas_inasistidas
+        """).fetchall() == [(1,)]
+
+
+def test_modelo_sintetico_cumple_objetivos_en_prueba_independiente():
+    conjuntos = [casos_sinteticos(nombre) for nombre in ("entrenamiento", "validacion", "prueba")]
+    assert [len(casos) for casos in conjuntos] == [2000, 500, 300]
+    ids = {caso.paciente_id for casos in conjuntos for caso in casos}
+    assert len(ids) == 2800
+    assert sum(caso.inasistencia for caso in conjuntos[2]) == 69
+    resultado = evaluar()
+    assert resultado["exactitud"] >= 0.80
+    assert resultado["inasistencia"]["recall"] >= 0.70
+    assert all(0 <= resultado[clase]["f1"] <= 1 for clase in ("asistencia", "inasistencia"))
+    assert nivel(0.33) == "Medio" and nivel(0.66) == "Alto"
 
 
 def test_configuracion_muestra_actividad_whatsapp(navegador):
@@ -328,4 +408,21 @@ def test_migracion_unifica_esperas_duplicadas_por_espacios(db_panel):
             SELECT id, specialty, priority, cita_origen_id FROM waitlist WHERE status = 'waiting'
         """).fetchall() == [(anterior, especialidad, 7, 3)]
         assert db.execute("SELECT COUNT(*) FROM waitlist").fetchone() == (2,)
+        assert not db.execute("PRAGMA foreign_key_check").fetchall()
+
+
+def test_migracion_de_asistencias_conserva_los_resultados_previos(db_panel):
+    with closing(conexion.conectar()) as db, db:
+        db.execute("DROP TABLE citas_asistidas")
+        db.execute("DELETE FROM schema_migrations WHERE version = ?", (MIGRACION,))
+        db.execute("INSERT INTO schema_migrations VALUES ('panel_web_v3', '2040-06-01')")
+        db.execute("INSERT INTO citas_inasistidas VALUES (1, '2040-06-04T13:00:00+00:00')")
+        db.execute("INSERT INTO riesgo_simulado VALUES (1, 0.5, 'sintetico-v1', '2040-06-04T13:00:00+00:00')")
+
+        migrar(db)
+        migrar(db)
+
+        assert db.execute("SELECT cita_id FROM citas_inasistidas").fetchall() == [(1,)]
+        assert db.execute("SELECT cita_id FROM citas_asistidas").fetchall() == []
+        assert db.execute("SELECT version FROM riesgo_simulado").fetchall() == [("sintetico-v1",)]
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
