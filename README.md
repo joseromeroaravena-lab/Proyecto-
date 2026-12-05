@@ -25,10 +25,17 @@ y la prueba en teléfono se describen en WHATSAPP.md. El modo anterior sigue dis
   Limpiar filtros restaura la agenda completa y Actualizar agenda conserva la
   selección. Se muestran coincidencias y total registrado por separado, y mensajes
   distintos para búsquedas sin resultados y para una agenda vacía.
-- **Cupos liberados** muestra los horarios de citas futuras canceladas que
-  siguen disponibles. El responsable elige a un paciente de la lista de espera
-  de la misma especialidad y confirma la reasignación. El historial conserva
-  ambas citas y el nombre o alias del responsable.
+- **Cupos y lista de espera.** Al cancelar una cita, su paciente queda en
+  espera para esa especialidad. Para una cita pasada, usa **Registrar
+  inasistencia** en la agenda si el paciente no acudió. Desde la lista, el
+  personal puede usar **Asignar nueva hora** para elegir profesional, fecha y
+  hora, o seleccionar al paciente al reasignar un cupo liberado de la misma
+  especialidad. La cita se crea al confirmar y queda en el historial con
+  el nombre o alias del responsable.
+- **Citas canceladas** muestra todos los registros de cancelación, incluidas
+  las fechas pasadas. La lista de espera conserva una entrada pendiente por
+  paciente y especialidad. Los cupos liberados son los horarios futuros que
+  todavía se pueden asignar.
 - **Riesgo de inasistencia** guarda el último resultado de cada paciente
   ficticio, su fecha y la versión del modelo.
 - Hay scripts Python para consultar SQLite, crear citas y simular una
@@ -66,8 +73,9 @@ contraseña que elegiste.
 ```
 
 Abre [el panel local](http://127.0.0.1:8501/). En bases existentes,
-`migrar_panel.py` crea un respaldo en `backups/` antes de agregar las tablas del
-panel. El inicializador ya incluye la migración en las bases nuevas.
+`migrar_panel.py` crea un respaldo en `backups/` antes de actualizar las tablas
+del panel y recuperar las cancelaciones que no tienen una cita posterior de
+la misma especialidad. El inicializador incluye la migración en las bases nuevas.
 
 `crear_base.py` crea `chatbot.db` únicamente si no existe. El archivo continúa
 excluido mediante `.gitignore` y no se publica en el repositorio. Si ya existe,

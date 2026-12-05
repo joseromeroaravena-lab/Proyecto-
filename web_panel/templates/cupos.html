@@ -1,9 +1,38 @@
 {% extends "base.html" %}
 {% from "controles.html" import encabezado, selector, token %}
 {% block contenido %}
-{{ encabezado(titulo, 'Reasignación manual de citas canceladas', 'calendar-dot') }}
+{{ encabezado(titulo, 'Asigna una nueva hora a pacientes en espera', 'calendar-dot') }}
+<section class="tarjeta seccion" id="lista-espera">
+  <h2>Lista de espera</h2>
+  {% if espera %}
+  <div class="tabla-scroll" role="region" aria-label="Lista de espera" tabindex="0">
+    <table class="tabla">
+      <thead><tr><th scope="col">Paciente</th><th scope="col">Especialidad</th><th scope="col">Motivo</th><th scope="col">Prioridad</th><th scope="col">Acción</th></tr></thead>
+      <tbody>
+        {% for fila in espera %}
+        <tr>
+          <td>{{ fila.paciente }} · ID {{ fila.patient_id }}</td>
+          <td>{{ fila.especialidad }}</td>
+          <td>{{ fila.motivo }}{% if fila.cita_origen_id %} · Cita {{ fila.cita_origen_id }}{% endif %}</td>
+          <td>{{ fila.prioridad }}</td>
+          <td>
+            {% if fila.especialidad_activa %}
+            <a class="boton boton--borde" href="/cupos-liberados/espera/{{ fila.id }}/agendar"
+               aria-label="Asignar nueva hora a {{ fila.paciente }}">Asignar nueva hora</a>
+            {% else %}Especialidad no disponible{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="vacio">Todavía no hay pacientes en espera.</p>
+  {% endif %}
+</section>
+
 <section class="tarjeta seccion">
-  <h2>Horarios disponibles</h2>
+  <h2>Cupos liberados disponibles</h2>
   {% for cupo, candidatos in cupos %}
   <article class="cupo">
     <h3>{{ cupo.fecha }} · {{ cupo.profesional }}</h3>
@@ -34,52 +63,54 @@
   {% endfor %}
 </section>
 
-<div class="doble" id="lista-espera">
-  <section class="tarjeta seccion">
-    <h2>Agregar a la lista de espera</h2>
-    {% if pacientes and especialidades %}
-    <form class="formulario" method="post" action="/cupos-liberados/espera">
-      {{ token(csrf) }}
-      {{ selector('paciente_id', 'Paciente ficticio', pacientes) }}
-      {{ selector('especialidad_id', 'Especialidad', especialidades) }}
-      <label for="prioridad">Prioridad (0 a 10, mayor número primero)
-        <input id="prioridad" type="number" name="prioridad" min="0" max="10" value="0" required>
-      </label>
-      <button class="boton boton--primario" type="submit">Agregar a la lista</button>
-    </form>
-    {% else %}
-    <p class="vacio">Necesitas un paciente ficticio y una especialidad activa.</p>
-    {% endif %}
-  </section>
-  <section class="tarjeta seccion">
-    <h2>Lista de espera</h2>
-    {% if espera %}
-    <div class="tabla-scroll" role="region" aria-label="Lista de espera" tabindex="0">
-      <table class="tabla">
-        <thead><tr><th scope="col">Paciente</th><th scope="col">Especialidad</th><th scope="col">Prioridad</th></tr></thead>
-        <tbody>
-          {% for fila in espera %}
-          <tr><td>{{ fila.paciente }} · ID {{ fila.patient_id }}</td><td>{{ fila.especialidad }}</td><td>{{ fila.prioridad }}</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    {% else %}
-    <p class="vacio">Todavía no hay pacientes en espera.</p>
-    {% endif %}
-  </section>
-</div>
+<section class="tarjeta seccion" id="citas-canceladas">
+  <h2>Citas canceladas ({{ canceladas|length }})</h2>
+  {% if canceladas %}
+  <div class="tabla-scroll" role="region" aria-label="Citas canceladas" tabindex="0">
+    <table class="tabla">
+      <thead><tr><th scope="col">ID</th><th scope="col">Paciente</th><th scope="col">Especialidad</th><th scope="col">Profesional</th><th scope="col">Fecha y hora</th></tr></thead>
+      <tbody>
+        {% for id, paciente, profesional, especialidad, fecha, _ in canceladas %}
+        <tr data-cita-cancelada="{{ id }}">
+          <th scope="row">{{ id }}</th><td>{{ paciente }}</td><td>{{ especialidad }}</td>
+          <td>{{ profesional }}</td><td>{{ fecha }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="vacio">Todavía no hay citas canceladas.</p>
+  {% endif %}
+</section>
+
+<section class="tarjeta seccion seccion--formulario">
+  <h2>Agregar a la lista de espera</h2>
+  {% if pacientes and especialidades %}
+  <form class="formulario" method="post" action="/cupos-liberados/espera">
+    {{ token(csrf) }}
+    {{ selector('paciente_id', 'Paciente ficticio', pacientes) }}
+    {{ selector('especialidad_id', 'Especialidad', especialidades) }}
+    <label for="prioridad">Prioridad (0 a 10, mayor número primero)
+      <input id="prioridad" type="number" name="prioridad" min="0" max="10" value="0" required>
+    </label>
+    <button class="boton boton--primario" type="submit">Agregar a la lista</button>
+  </form>
+  {% else %}
+  <p class="vacio">Necesitas un paciente ficticio y una especialidad activa.</p>
+  {% endif %}
+</section>
 
 <section class="tarjeta seccion" id="historial">
   <h2>Historial de reasignaciones</h2>
   {% if historial %}
   <div class="tabla-scroll" role="region" aria-label="Historial de reasignaciones" tabindex="0">
     <table class="tabla">
-      <thead><tr><th scope="col">Cita cancelada</th><th scope="col">Nueva cita</th><th scope="col">Paciente</th><th scope="col">Horario</th><th scope="col">Responsable</th><th scope="col">Fecha de reasignación</th></tr></thead>
+      <thead><tr><th scope="col">Tipo</th><th scope="col">Cita de referencia</th><th scope="col">Nueva cita</th><th scope="col">Paciente</th><th scope="col">Horario</th><th scope="col">Responsable</th><th scope="col">Fecha de asignación</th></tr></thead>
       <tbody>
         {% for fila in historial %}
         <tr>
-          <td>{{ fila.cita_original_id }}</td><td>{{ fila.cita_nueva_id }}</td><td>{{ fila.paciente }}</td>
+          <td>{{ fila.tipo }}</td><td>{{ fila.cita_original_id or '—' }}</td><td>{{ fila.cita_nueva_id }}</td><td>{{ fila.paciente }}</td>
           <td>{{ fila.fecha_cita }}</td><td>{{ fila.responsable }}</td><td>{{ fila.fecha_utc|fecha_local }}</td>
         </tr>
         {% endfor %}

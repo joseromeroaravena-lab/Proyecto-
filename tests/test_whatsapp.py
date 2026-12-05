@@ -115,6 +115,10 @@ def test_button_targets_its_appointment_with_multiple_active(
             "scheduled",
         )
         assert db.execute("SELECT count(*) FROM whatsapp_inbound").fetchone() == (2,)
+        pendientes = db.execute(
+            "SELECT patient_id FROM waitlist WHERE cita_origen_id = 10 AND status = 'waiting'"
+        ).fetchall()
+        assert pendientes == ([(1,)] if accion == "cancelar" else [])
         acuse = db.execute(
             "SELECT message FROM whatsapp_outbox WHERE kind='reply' ORDER BY id LIMIT 1"
         ).fetchone()[0]

@@ -20,9 +20,9 @@ def registrar_cita(db, paciente_id, profesional_id, especialidad_id, fecha_hora)
           AND s.id = ? AND s.active = 1
           AND NOT EXISTS (
               SELECT 1 FROM appointments AS a
-              WHERE (a.professional_id = pr.id OR
+              WHERE (a.patient_id = p.id OR a.professional_id = pr.id OR
                      (a.professional_id IS NULL AND a.professional = pr.name))
-                AND a.appointment_date = ?
+                AND datetime(a.appointment_date) = datetime(?)
                 AND a.status IN ('scheduled', 'confirmed')
           )
     """, (fecha_hora, paciente_id, profesional_id, especialidad_id, fecha_hora))
