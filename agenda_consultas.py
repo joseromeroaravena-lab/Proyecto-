@@ -50,7 +50,7 @@ def profesionales_agenda(db):
     ]
 
 
-def consultar_citas(db, fecha=None, profesional=None, estado=None):
+def consultar_citas(db, fecha=None, profesional=None, estado=None, *, descendente=False):
     consulta = f"""
         SELECT a.id, p.name, COALESCE(pr.name, a.professional),
                COALESCE(s.name, a.specialty), a.appointment_date, {ESTADO_AGENDA}
@@ -72,7 +72,8 @@ def consultar_citas(db, fecha=None, profesional=None, estado=None):
         parametros.append(estado)
     if condiciones:
         consulta += " WHERE " + " AND ".join(condiciones)
-    consulta += " ORDER BY a.appointment_date, a.id"
+    orden = "julianday(a.appointment_date) DESC, a.id DESC" if descendente else "a.appointment_date, a.id"
+    consulta += f" ORDER BY {orden}"
     return db.execute(consulta, parametros).fetchall()
 
 

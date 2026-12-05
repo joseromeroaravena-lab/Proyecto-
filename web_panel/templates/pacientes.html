@@ -40,11 +40,13 @@
   {% if pacientes %}
   <div class="tabla-scroll" role="region" aria-label="Pacientes registrados" tabindex="0">
     <table class="tabla">
-      <thead><tr><th scope="col">ID</th><th scope="col">Paciente</th><th scope="col">Teléfono de prueba</th><th scope="col">WhatsApp autorizado</th><th scope="col">Riesgo de inasistencia</th><th scope="col">Historial</th></tr></thead>
+      <thead><tr><th scope="col">ID</th><th scope="col">Paciente</th><th scope="col" aria-sort="descending">Fecha de registro</th><th scope="col">Teléfono de prueba</th><th scope="col">WhatsApp autorizado</th><th scope="col">Riesgo de inasistencia</th><th scope="col">Historial</th></tr></thead>
       <tbody>
-        {% for id, nombre, telefono, consentimiento in pacientes %}
+        {% for id, nombre, telefono, consentimiento, fecha_registro in pacientes %}
         <tr>
-          <th scope="row">{{ id }}</th><td>{{ nombre }}</td><td>{{ telefono }}</td><td>{{ 'Sí' if consentimiento else 'No' }}</td>
+          <th scope="row">{{ id }}</th><td>{{ nombre }}</td>
+          <td>{% if fecha_registro %}<time datetime="{{ fecha_registro }}">{{ fecha_registro|fecha_local }}</time>{% else %}Sin fecha{% endif %}</td>
+          <td>{{ telefono }}</td><td>{{ 'Sí' if consentimiento else 'No' }}</td>
           <td>{{ indicador_riesgo(riesgos.get(id)) }}</td>
           <td>{% if id in riesgos %}{{ historial_paciente(id, nombre) }}{% else %}—{% endif %}</td>
         </tr>

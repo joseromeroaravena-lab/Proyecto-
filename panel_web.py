@@ -130,7 +130,7 @@ def agenda(request: Request, fecha: str = "", profesional: str = "", estado: str
         profesional = profesional if profesional in nombres else ""
         estado = estado if estado in ESTADOS else ""
         conteos = contar_citas(db)
-        citas = consultar_citas(db, filtro_fecha, profesional or None, estado or None)
+        citas = consultar_citas(db, filtro_fecha, profesional or None, estado or None, descendente=True)
         cupos = len(cupos_disponibles(db, ahora))
 
     coincidencias = len(citas)
@@ -189,7 +189,12 @@ def marcar_inasistencia(request: Request, cita_id: MINIMO_ID):
 def pacientes(request: Request):
     with base() as db:
         db.execute("BEGIN")
-        filas = pacientes_registrados(db)
+        filas = db.execute("""
+            SELECT id, name, phone, consent_whatsapp,
+                   strftime('%Y-%m-%dT%H:%M:%SZ', created_at) AS fecha_registro
+            FROM patients
+            ORDER BY julianday(created_at) DESC, id DESC
+        """).fetchall()
         riesgos = riesgos_por_paciente(historiales_asistencia(db, ahora_utc(), CITAS_HISTORIAL))
     avisos = sum(probabilidad >= UMBRAL_MEDIO for probabilidad in riesgos.values())
     return pagina(

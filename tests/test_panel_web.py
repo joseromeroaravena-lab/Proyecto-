@@ -91,14 +91,14 @@ def test_agenda_filtra_y_pagina_con_totales(navegador):
         db.execute("""
             INSERT INTO appointments (
                 id, patient_id, professional, specialty, appointment_date, status
-            ) VALUES (112, 1, 'Profesional legado', 'Especialidad', '2040-06-06 23:59:59', 'scheduled')
+            ) VALUES (99, 1, 'Profesional legado', 'Especialidad', '2040-06-06 23:59:59', 'scheduled')
         """)
     entrar(navegador)
     parametros = {"fecha": "2040-06-06", "estado": "scheduled", "profesional": "Profesional legado"}
     inicio = navegador.get("/", params=parametros)
     segunda = navegador.get("/", params={**parametros, "numero": 2})
-    assert re.findall(r'data-cita="(\d+)"', inicio.text) == [str(ident) for ident in range(100, 110)]
-    assert re.findall(r'data-cita="(\d+)"', segunda.text) == ["110", "111", "112"]
+    assert re.findall(r'data-cita="(\d+)"', inicio.text) == ["99"] + [str(ident) for ident in range(111, 102, -1)]
+    assert re.findall(r'data-cita="(\d+)"', segunda.text) == ["102", "101", "100"]
     assert "de <strong>13</strong> citas · 16 registradas" in segunda.text
     assert "profesional=Profesional+legado" in inicio.text
     assert 'href="/#agenda"' in inicio.text
@@ -126,6 +126,21 @@ def test_pacientes_citas_y_consentimiento(navegador):
     assert "fecha y hora futuras" in navegador.post("/citas/nueva", data={**datos, "fecha": date(2000, 1, 1)}).text
     with closing(conexion.conectar()) as db:
         assert db.execute("SELECT consent_whatsapp FROM patients WHERE id = ?", (paciente_id,)).fetchone() == (1,)
+
+
+def test_pacientes_se_ordenan_por_fecha_de_registro_descendente(navegador):
+    entrar(navegador)
+    with closing(conexion.conectar()) as db, db:
+        db.executemany("UPDATE patients SET created_at = ? WHERE id = ?", [
+            ("2040-06-04T22:30:00-04:00", 2),
+            ("2040-06-05 02:00:00", 1),
+            ("fecha inválida", 3),
+        ])
+    pagina = navegador.get("/pacientes")
+    assert pagina.status_code == 200
+    assert re.findall(r'<th scope="row">(\d+)</th>', pagina.text) == ["2", "1", "3"]
+    assert 'aria-sort="descending">Fecha de registro' in pagina.text
+    assert "04/06/2040 22:30" in pagina.text and "Sin fecha" in pagina.text
 
 
 def test_cancelacion_aparece_y_se_reasigna_con_historial(navegador):
