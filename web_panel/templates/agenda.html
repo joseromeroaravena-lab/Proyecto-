@@ -71,7 +71,7 @@
           <th scope="col">{{ icono('person') }} Paciente</th>
           <th scope="col">{{ icono('medical') }} Profesional</th>
           <th scope="col">{{ icono('layers') }} Especialidad</th>
-          <th scope="col">{{ icono('calendar') }} Fecha y hora</th>
+          <th scope="col" aria-sort="descending">{{ icono('calendar') }} Fecha y hora</th>
           <th scope="col">{{ icono('pulse') }} Estado</th>
         </tr>
       </thead>
@@ -85,16 +85,20 @@
           <td class="fecha-cita">{{ icono('calendar') }} <time datetime="{{ fecha|replace(' ', 'T') }}">{{ fecha }}</time></td>
           <td>
             <span class="estado estado--{{ estado if estado in estados else 'otro' }}">
-              {{ icono({'confirmed': 'check', 'scheduled': 'clock', 'cancelled': 'cross'}.get(estado, 'info')) }}
+              {{ icono({'confirmed': 'check', 'attended': 'check', 'scheduled': 'clock', 'cancelled': 'cross'}.get(estado, 'info')) }}
               {{ estados.get(estado, estado or 'Sin estado') }}
             </span>
-            {% if id in acciones_inasistencia %}
-            <form method="post" action="/citas/inasistencia" class="accion-inasistencia">
-              {{ token(csrf) }}
-              <input type="hidden" name="cita_id" value="{{ id }}">
-              <button type="submit" class="boton boton--borde"
-                      aria-label="Registrar inasistencia de {{ paciente }} en la cita {{ id }}">Registrar inasistencia</button>
-            </form>
+            {% if id in acciones_resultado %}
+            <div class="acciones-resultado">
+              {% for resultado in ('asistencia', 'inasistencia') %}
+              <form method="post" action="/citas/{{ resultado }}">
+                {{ token(csrf) }}
+                <input type="hidden" name="cita_id" value="{{ id }}">
+                <button type="submit" class="boton boton--borde"
+                        aria-label="Registrar {{ resultado }} de {{ paciente }} en la cita {{ id }}">Registrar {{ resultado }}</button>
+              </form>
+              {% endfor %}
+            </div>
             {% endif %}
           </td>
         </tr>

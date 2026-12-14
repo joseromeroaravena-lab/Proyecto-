@@ -9,7 +9,7 @@ from conexion import conectar
 from cupos_servicio import ALTA_ESPERA_POR_CITA, VINCULAR_ESPERA_POR_CITA
 from tiempos import ahora_utc
 
-VERSION = "panel_web_v3"
+VERSION = "panel_web_v4"
 
 SQL = """
 CREATE TABLE IF NOT EXISTS cupos_reasignados (
@@ -26,6 +26,10 @@ CREATE TABLE IF NOT EXISTS riesgo_simulado (
     fecha_utc TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS citas_inasistidas (
+    cita_id INTEGER PRIMARY KEY REFERENCES appointments(id) ON DELETE CASCADE,
+    fecha_utc TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS citas_asistidas (
     cita_id INTEGER PRIMARY KEY REFERENCES appointments(id) ON DELETE CASCADE,
     fecha_utc TEXT NOT NULL
 );
@@ -54,9 +58,10 @@ def migrar(db):
     aplicadas = {fila[0] for fila in db.execute("SELECT version FROM schema_migrations")}
     if VERSION in aplicadas:
         return
-    normalizar_espera(db)
-    instalar_disparadores(db)
-    recuperar_cancelaciones(db, incluir_faltantes="panel_web_v2" not in aplicadas)
+    if "panel_web_v3" not in aplicadas:
+        normalizar_espera(db)
+        instalar_disparadores(db)
+        recuperar_cancelaciones(db, incluir_faltantes="panel_web_v2" not in aplicadas)
     db.execute(
         "INSERT OR IGNORE INTO schema_migrations VALUES (?, ?)",
         (VERSION, ahora_utc().isoformat()),
