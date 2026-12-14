@@ -1,0 +1,42 @@
+{% macro icono(nombre) -%}
+<span aria-hidden="true" class="icono icono--{{ nombre }}">{% if nombre == 'gear' %}&#9881;{% endif %}</span>
+{%- endmacro %}
+
+{% macro encabezado(titulo, subtitulo, simbolo) %}
+<div class="encabezado">
+  <span class="encabezado-icono">{{ icono(simbolo) }}</span>
+  <div>
+    <h1>{{ titulo }}</h1>
+    <p>{{ subtitulo }}</p>
+  </div>
+</div>
+{% endmacro %}
+
+{% macro token(csrf) -%}
+<input type="hidden" name="csrf" value="{{ csrf }}">
+{%- endmacro %}
+
+{% macro selector(identificador, etiqueta, opciones, nombre='') %}
+<label for="{{ identificador }}">
+  {{ etiqueta }}
+  <select id="{{ identificador }}" name="{{ nombre or identificador }}" required>
+    <option value="">Selecciona</option>
+    {% for opcion in opciones %}
+    <option value="{{ opcion[0] }}">{{ opcion[1] }}{% if nombre == 'paciente_id' or identificador == 'paciente_id' %} · ID {{ opcion[0] }}{% endif %}</option>
+    {% endfor %}
+  </select>
+</label>
+{% endmacro %}
+
+{% macro indicador_riesgo(probabilidad) %}
+{% if probabilidad is none %}
+<span>Sin historial</span>
+{% else %}
+{% set nivel = probabilidad|nivel_riesgo|lower %}
+<span class="estado estado--{{ nivel }}">Riesgo {{ nivel }} · {{ ('%.1f'|format(probabilidad * 100))|replace('.', ',') }} %</span>
+{% endif %}
+{% endmacro %}
+
+{% macro historial_paciente(paciente_id, nombre) %}
+<a href="/riesgo-inasistencia?paciente_id={{ paciente_id }}" aria-label="Ver historial de {{ nombre }}">Ver historial</a>
+{% endmacro %}

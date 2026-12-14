@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "controles.html" import encabezado, token %}
+{% block contenido %}
+<section class="tarjeta acceso">
+  {{ encabezado(titulo, 'Panel administrativo · Prototipo CESFAM', 'calendar-plus') }}
+  {% if configurada %}
+  <form class="formulario" method="post" action="/ingresar">
+    {{ token(csrf) }}
+    <label for="contrasena">Contraseña administrativa
+      <input type="password" id="contrasena" name="contrasena" autocomplete="current-password" required>
+    </label>
+    <button class="boton boton--primario" type="submit">Ingresar</button>
+  </form>
+  {% else %}
+  <p class="aviso aviso--error" role="alert">Configura <code>CESFAM_PANEL_PASSWORD</code> en <code>.env</code> antes de abrir el panel.</p>
+  {% endif %}
+</section>
+{% endblock %}

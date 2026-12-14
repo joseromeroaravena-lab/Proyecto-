@@ -19,7 +19,7 @@ propio requiere revisar sus condiciones; no habilitarlo simulando que es de prue
   Los recordatorios usan una plantilla; no se intenta eludir las reglas con texto libre.
 
 Flujo: teléfono → Meta → webhook FastAPI → SQLite → worker → Meta → teléfono.
-Streamlit permite consultar citas, consentimiento, respuestas y envíos.
+El panel web permite consultar citas, consentimiento, respuestas y envíos.
 
 ## 2. Preparar el proyecto local
 
@@ -109,10 +109,11 @@ a despliegue permanente. Al cambiar su URL hay que actualizar Meta.
 Segunda terminal:
 
 ```powershell
-.\.venv\Scripts\python.exe -m streamlit run panel_admin.py --server.address 127.0.0.1
+.\.venv\Scripts\python.exe migrar_panel.py
+.\.venv\Scripts\python.exe -m uvicorn panel_web:app --host 127.0.0.1 --port 8501
 ```
 
-Ingresar con la contraseña configurada. Registrar un paciente ficticio cuyo
+Abrir [el panel local](http://127.0.0.1:8501/) e ingresar con la contraseña configurada. Registrar un paciente ficticio cuyo
 teléfono sea el receptor autorizado, con formato `+56912345678`, y crear una cita
 futura. No usar el nombre de una persona real. Guardar su consentimiento en el panel.
 

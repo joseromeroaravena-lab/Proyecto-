@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "controles.html" import encabezado, token %}
+{% macro historial(titulo, columnas, filas, vacio) %}
+<section class="tarjeta seccion">
+  <h2>{{ titulo }}</h2>
+  {% if filas %}
+  <div class="tabla-scroll" role="region" aria-label="{{ titulo }}" tabindex="0">
+    <table class="tabla">
+      <thead><tr>{% for columna in columnas %}<th scope="col">{{ columna }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for fila in filas %}
+        <tr>{% for campo in fila %}<td>{{ campo if campo is not none else '—' }}</td>{% endfor %}</tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="vacio">{{ vacio }}</p>
+  {% endif %}
+</section>
+{% endmacro %}
+{% block contenido %}
+{{ encabezado(titulo, 'Sesión administrativa y actividad de WhatsApp', 'gear') }}
+<section class="tarjeta seccion sesion">
+  <h2>Sesión administrativa</h2>
+  <form action="/salir" method="post">
+    {{ token(csrf) }}
+    <button type="submit" class="boton boton--borde">Cerrar sesión</button>
+  </form>
+</section>
+{% if hay_historial %}
+  {{ historial('Respuestas de WhatsApp', ('Referencia Meta', 'Paciente ID', 'Cita ID', 'Mensaje', 'Resultado', 'Recibida'), respuestas, 'Todavía no hay respuestas registradas.') }}
+  {{ historial('Envíos de WhatsApp', ('ID', 'Paciente ID', 'Cita ID', 'Tipo', 'Estado', 'Intentos', 'Creado', 'Aceptado', 'Entregado', 'Leído', 'Código de error'), envios, 'Todavía no hay envíos registrados.') }}
+{% else %}
+<p class="aviso">Ejecuta <code>migrar_whatsapp.py</code> para habilitar el historial de WhatsApp.</p>
+{% endif %}
+{% endblock %}
