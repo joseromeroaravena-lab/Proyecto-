@@ -1,17 +1,98 @@
 # Changelog
 
-Registro del estado del prototipo CESFAM Bellavista, revisado el 22/11/2026.
+Historial de versiones del prototipo académico CESFAM Bellavista.
 
-## En desarrollo
+## [1.0.0] — 2026-12-15
 
-- Panel HTML y CSS servido por FastAPI con resumen, filtros combinables y
-  paginación de la agenda.
-- Reasignación manual desde la lista de espera, con alertas por citas
-  canceladas e historial de la decisión.
-- Indicador simulado de inasistencia con entrenamiento sintético reproducible,
-  evaluación y registro del último valor por paciente.
+Versión final del prototipo con datos ficticios. Reúne el panel FastAPI y los
+flujos de agenda, confirmación y cancelación, recordatorios, cupos e indicador
+simulado. [Instalación y uso](README.md)
+
+### Agenda y administración (F1)
+
+- Panel web en FastAPI con plantillas Jinja2, HTML y CSS como punto de entrada
+  principal. El acceso usa una contraseña administrativa, sesiones y protección
+  CSRF en los formularios.
+- Registro de pacientes ficticios y su consentimiento de WhatsApp. Creación de
+  citas por paciente, profesional y especialidad, con validación de horarios
+  pasados y cruces de agenda del profesional o del paciente.
+- Filtros combinables por fecha, profesional y estado. **Actualizar agenda**
+  conserva la selección y **Limpiar filtros** restaura la vista completa. Se
+  muestran el total registrado y las coincidencias, con paginación de 10 citas.
+- Citas ordenadas por fecha y hora descendentes. En **Pacientes**, las altas
+  más recientes aparecen primero con su fecha de registro.
+
+### WhatsApp y recordatorios (F2 y F3)
+
+- Confirmaciones y cancelaciones por texto o botones, con verificación de la
+  firma del webhook, deduplicación e historial de respuestas. Los botones
+  identifican de forma firmada el envío, el paciente, la cita y la acción.
+- Proceso independiente para los recordatorios de 72 y 24 horas. La cola evita
+  duplicados, controla reintentos y verifica que la cita siga activa, que
+  exista consentimiento y que el destinatario esté autorizado.
+- Historial de envíos y de estados reportados por Meta en **Configuración**.
+  Las citas se interpretan en `America/Santiago` y los eventos se guardan en UTC.
+- La plantilla de prueba `recordatorio_cita_botones_demo` (`es_CL`) se usó en
+  el teléfono autorizado. El historial revisado registra 9 recordatorios con
+  botones entregados, 7 confirmaciones y 3 cancelaciones procesadas mediante
+  botones. Se conserva la opción de responder por texto y la simulación por
+  consola.
+
+### Cupos liberados y lista de espera (F4)
+
+- Consulta de citas canceladas y cupos futuros disponibles. Las cancelaciones
+  y las inasistencias generan entradas elegibles en la lista de espera de la
+  especialidad. El panel admite ingreso manual con prioridad y conserva una
+  entrada pendiente por paciente y especialidad.
+- Reasignación manual de un cupo a otro paciente elegible de la misma
+  especialidad o asignación de una nueva hora desde la lista. La operación
+  registra la cita, el responsable y la fecha. La transacción evita duplicar
+  la asignación del mismo cupo.
+
+### Asistencia e indicador simulado (F5)
+
+- Registro de asistencia o inasistencia en citas pasadas elegibles, con un
+  resultado por cita. El indicador se calcula al consultar el panel con hasta
+  cinco resultados recientes del paciente. Sin resultados, muestra **Sin
+  historial**.
+- Niveles bajo, medio y alto, con avisos para niveles medio y alto y enlace
+  al historial utilizado. El indicador se identifica como simulado.
+- Evaluación reproducible de `sintetico-v2` con pacientes ficticios separados
+  para entrenamiento, validación y prueba. En la prueba de 300 casos, la
+  exactitud fue **87,7 %** y se detectaron **57 de 69 inasistencias (82,6 %)**.
+  [Protocolo y métricas](README.md#evaluación-del-indicador-simulado)
+
+### Base de datos, pruebas e integración continua
+
+- SQLite inicializable con esquema y datos ficticios. Las bases existentes se
+  conservan y las migraciones del panel y de WhatsApp incluyen respaldo antes
+  de los cambios.
+- GitHub Actions ejecuta Ruff, pytest y verificación de compilación con
+  Python 3.12. La promoción a `master` pasa por `beta` y exige CI aprobado para
+  el commit que se va a integrar.
+- La verificación local completó **84 pruebas**, Ruff y la compilación de
+  módulos. El 14 de diciembre se verificaron la integridad de SQLite, el
+  inicio de sesión y las vistas del panel, y la respuesta de la API local de
+  WhatsApp.
+
+### Pendientes de operación y aceptación
+
+- En la revisión del 14 de diciembre, Meta devolvió el error `190/463` por
+  vencimiento del token. Para repetir la prueba en el teléfono, actualizar
+  `WA_ACCESS_TOKEN`, reconectar el webhook por HTTPS, iniciar el proceso de
+  recordatorios y usar citas futuras de demostración.
+- Verificar un despliegue con webhook HTTPS estable, proceso de recordatorios
+  activo y SQLite persistente después de reiniciar.
+- F4 requiere un aviso administrativo al liberarse un cupo. Los cupos
+  elegibles ya aparecen en la sección **Cupos y lista de espera**.
+- F5 requiere guardar la probabilidad, la fecha de cálculo y la versión del
+  modelo. Actualmente se calcula al consultar el panel.
 
 ## [0.2.0] — 2026-11-22
+
+Estado histórico de la versión para instalación local, con el panel
+administrativo en Streamlit. La sección de `1.0.0` recoge las funciones y
+validaciones incorporadas desde entonces.
 
 ### Instalación local
 
@@ -39,14 +120,15 @@ Registro del estado del prototipo CESFAM Bellavista, revisado el 22/11/2026.
 - Compatibilidad con la plantilla anterior y comandos de texto. No se selecciona
   automáticamente una cita si una respuesta numérica es ambigua.
 - La plantilla se envió a Meta el 18/11/2026 y quedó en estado `PENDING` en esa
-  revisión. La prueba con botones en el teléfono sigue pendiente.
+  revisión. La prueba con botones en el teléfono quedaba pendiente en ese corte.
 
 ### Integración de WhatsApp para pruebas locales
 
 - Webhook firmado, respuestas idempotentes y worker de recordatorios implementados.
 - Migración con respaldo, acceso al panel y consulta de actividad.
 - Envíos apagados por defecto; solo se permite el emisor de prueba de Meta.
-- Instrucciones en WHATSAPP.md; configuración Meta y despliegue pendientes.
+- Instrucciones para configurar Meta y probar la integración. El despliegue
+  seguía pendiente. [Guía de WhatsApp](WHATSAPP.md)
 
 ### Incorporado
 
@@ -73,7 +155,7 @@ Registro del estado del prototipo CESFAM Bellavista, revisado el 22/11/2026.
 - **Documentación y configuración:** se agregaron README, reglas `.gitignore`
   y manifiestos de dependencias para ejecución y desarrollo.
 
-### Parcial o pendiente de completar
+### Pendientes en el corte de 0.2.0
 
 - **F1:** filtros implementados y cubiertos por pruebas de consulta e interfaz.
   Queda revisar visualmente el resultado y completar la aceptación de la función.
@@ -85,7 +167,7 @@ Registro del estado del prototipo CESFAM Bellavista, revisado el 22/11/2026.
 - **Despliegue:** no se ha desplegado la aplicación. La evaluación está en
   WHATSAPP.md; falta comprobar un entorno gratuito con persistencia y worker.
 
-### Aún no implementado
+### Fuera del alcance implementado en 0.2.0
 
 - **F4 — Reasignación manual:** alerta administrativa al liberarse una cita,
   selección manual desde la lista de espera, reserva transaccional e historial
@@ -127,10 +209,12 @@ las pruebas automatizadas ni la integración continua.
 
 ## Referencias
 
-- `README.md`: instalación, ejecución, CI y despliegue previsto.
+- Instalación, ejecución, CI y despliegue previsto. [README](README.md)
+- Configuración de Meta, plantillas, webhook y recordatorios. [WHATSAPP.md](WHATSAPP.md)
 
 La guía de continuidad, las historias de usuario y los documentos de
 planificación se conservan fuera del repositorio y no se enlazan desde GitHub.
 
+[1.0.0]: https://github.com/joseromeroaravena-lab/Proyecto-/tree/v1.0.0
 [0.2.0]: https://github.com/joseromeroaravena-lab/Proyecto-/tree/v0.2.0
 [0.1.0]: https://github.com/joseromeroaravena-lab/Proyecto-/releases/tag/v0.1.0
