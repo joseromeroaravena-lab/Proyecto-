@@ -1,51 +1,44 @@
-# CESFAM Bellavista — agenda y chatbot simulado
+# CESFAM Bellavista · Agenda y chatbot de citas
 
-Prototipo académico para explorar la gestión de citas del CESFAM Bellavista
-con datos ficticios. El alcance propuesto incluye agenda y panel (F1),
-confirmación/cancelación (F2), recordatorios (F3), alerta con reasignación
-manual (F4) e indicador de riesgo simulado (F5).
+Prototipo académico para gestionar citas con datos ficticios. La versión final
+`v1.0.0`, con fecha 15 de diciembre de 2026, reúne el panel de agenda en FastAPI,
+el flujo de prueba de WhatsApp, la reasignación manual de cupos y el indicador
+simulado de inasistencia. [Cambios de la versión](CHANGELOG.md#100--2026-12-15)
 
-## Estado actual
+## Funcionalidades
 
-La integración local con WhatsApp (FastAPI, respuestas, cola y recordatorios)
-está preparada para pruebas. Consulta [WHATSAPP.md](WHATSAPP.md) para configurar
-`.env`, proteger el panel y comenzar desde cero con Meta. No se ha verificado
-todavía con una cuenta de Meta ni desplegado en nube. Los envíos están apagados
-por defecto y limitados al número de prueba de Meta.
+| Función | Qué permite hacer |
+| --- | --- |
+| **F1 · Agenda** | Registrar pacientes ficticios, gestionar su consentimiento y crear citas por profesional y especialidad. Filtrar por fecha, profesional y estado. |
+| **F2 · Confirmar y cancelar** | Responder en WhatsApp por texto o con los botones **Confirmar** y **Cancelar**. Cada botón identifica una cita y el webhook registra el resultado. También hay una simulación por consola. |
+| **F3 · Recordatorios** | Programar recordatorios de 72 y 24 horas para citas activas, controlar duplicados y reintentos, y consultar respuestas, envíos y estados de entrega en el panel. |
+| **F4 · Cupos y lista de espera** | Consultar cancelaciones y cupos futuros disponibles. Reasignar un horario a un paciente de la lista de espera de la misma especialidad o asignarle una nueva hora, con registro del responsable. |
+| **F5 · Riesgo de inasistencia** | Registrar **Asistencia** o **Inasistencia** en citas pasadas. Consultar un indicador calculado con hasta cinco resultados recientes, con avisos de riesgo medio y alto y acceso a las citas que sustentan el cálculo. |
 
-El nuevo modo de recordatorios con botones Confirmar/Cancelar está implementado
-y probado localmente. Su plantilla separada está en revisión en Meta; la activación
-y la prueba en teléfono se describen en WHATSAPP.md. El modo anterior sigue disponible.
+La agenda muestra las citas más recientes primero, pagina los resultados y
+distingue el total registrado de las coincidencias. **Actualizar agenda**
+conserva los filtros y **Limpiar filtros** vuelve a la vista completa. En
+**Pacientes**, los últimos registros aparecen primero con su fecha de alta.
 
-- El panel administrativo `panel_web.py` sirve la interfaz HTML y CSS mediante
-  FastAPI. Incluye el registro de pacientes y citas, consentimiento y actividad
-  de WhatsApp.
-- La agenda incluye filtros combinables por fecha, profesional y estado. La fecha
-  vacía permite ver todos los días; los selectores ofrecen Todos.
-  Limpiar filtros restaura la agenda completa y Actualizar agenda conserva la
-  selección. Se muestran coincidencias y total registrado por separado, y mensajes
-  distintos para búsquedas sin resultados y para una agenda vacía.
-- **Cupos y lista de espera.** Al cancelar una cita, su paciente queda en
-  espera para esa especialidad. Para una cita pasada, usa **Registrar
-  inasistencia** en la agenda si el paciente no acudió. Desde la lista, el
-  personal puede usar **Asignar nueva hora** para elegir profesional, fecha y
-  hora, o seleccionar al paciente al reasignar un cupo liberado de la misma
-  especialidad. La cita se crea al confirmar y queda en el historial con
-  el nombre o alias del responsable.
-- **Citas canceladas** muestra todos los registros de cancelación, incluidas
-  las fechas pasadas. La lista de espera conserva una entrada pendiente por
-  paciente y especialidad. Los cupos liberados son los horarios futuros que
-  todavía se pueden asignar.
-- **Riesgo de inasistencia.** Registra **Asistencia** o **Inasistencia** en la
-  agenda de citas pasadas. El panel calcula el riesgo con las últimas cinco
-  citas del paciente con resultado registrado. En **Pacientes**, los indicadores
-  medios y altos muestran un aviso y un enlace a las citas que sustentan el cálculo.
-- Hay scripts Python para consultar SQLite, crear citas y simular una
-  confirmación o cancelación.
-- El panel usa `chatbot.db` junto a los scripts. En una instalación nueva,
-  `crear_base.py` genera el esquema y datos ficticios de demostración.
-- No se debe usar información real de pacientes. Guardar credenciales de prueba
-  únicamente en `.env`, excluido de Git.
+Las cancelaciones y las inasistencias pueden incorporar pacientes a la lista
+de espera. La lista conserva una entrada pendiente por paciente y especialidad.
+**Citas canceladas** incluye registros históricos y **Cupos liberados** muestra
+los horarios futuros que se pueden reasignar.
+
+## Estado de la versión
+
+En la verificación del 14 de diciembre se iniciaron el panel y la API en local,
+se comprobó el acceso al panel y SQLite pasó el control de integridad.
+El historial de WhatsApp registra entregas de recordatorios de 72 y 24 horas
+con botones y respuestas procesadas desde el teléfono de prueba. La plantilla
+utilizada fue `recordatorio_cita_botones_demo` en `es_CL`.
+
+Para repetir la demostración en el entorno verificado, hay que renovar el token
+de Meta, que devolvió el error `190/463`, reconectar el webhook e iniciar el
+proceso de recordatorios. Quedan pendientes el despliegue persistente, el aviso
+administrativo al liberarse un cupo (F4) y guardar el valor del indicador con
+su fecha de cálculo y versión (F5). Actualmente el riesgo se calcula al abrir
+las vistas de **Pacientes** o **Riesgo de inasistencia**.
 
 ## Requisitos
 
@@ -65,31 +58,62 @@ if (-not (Test-Path -LiteralPath .env)) {
 }
 ```
 
-Abre `.env` y establece una contraseña en `CESFAM_PANEL_PASSWORD`. Para usar
-`chatbot.db`, deja `CESFAM_DB_PATH` vacía. Inicia el panel e ingresa con la
-contraseña que elegiste.
+Abre `.env` y establece una contraseña en `CESFAM_PANEL_PASSWORD`. Deja
+`CESFAM_DB_PATH` vacía para usar el archivo `chatbot.db` de la raíz. Si usas
+otra ubicación, indica la misma ruta absoluta en `CESFAM_DB_PATH` y en
+`crear_base.py --ruta` al crear la base.
 
 ```powershell
 .\.venv\Scripts\python.exe migrar_panel.py
 .\.venv\Scripts\python.exe -m uvicorn panel_web:app --host 127.0.0.1 --port 8501
 ```
 
-Abre [el panel local](http://127.0.0.1:8501/). En bases existentes,
-`migrar_panel.py` crea un respaldo en `backups/` antes de actualizar las tablas
-del panel, incluido el registro de asistencias. El inicializador incluye la
-migración en las bases nuevas.
+Abre [el panel local](http://127.0.0.1:8501/) e ingresa con la contraseña
+configurada. En bases antiguas, `migrar_panel.py` crea un respaldo en
+`backups/` antes de actualizar el esquema del panel. Si la base antigua
+requiere la migración de WhatsApp, ejecuta `migrar_whatsapp.py` antes de
+levantar los procesos. El inicializador aplica ambas migraciones en bases nuevas.
 
-`crear_base.py` crea `chatbot.db` únicamente si no existe. El archivo continúa
-excluido mediante `.gitignore` y no se publica en el repositorio. Si ya existe,
-el inicializador lo conserva sin modificarlo.
-No ejecutes `crear_cita.py` repetidamente: cada ejecución puede crear otra
-cita. Los scripts de consulta también pueden ejecutarse desde la raíz:
+`crear_base.py` genera el esquema y datos de demostración con fechas relativas
+al día de instalación. Si la base ya existe, la conserva. Los scripts de
+consulta se ejecutan desde la raíz.
 
 ```powershell
 .\.venv\Scripts\python.exe conexion.py
 .\.venv\Scripts\python.exe ver_pacientes.py
 .\.venv\Scripts\python.exe ver_citas.py
 ```
+
+Usa datos ficticios y guarda las credenciales de prueba en `.env`. Git ignora
+`.env`, `chatbot.db` y los respaldos locales.
+
+## Demostración con WhatsApp
+
+La API, el panel y el proceso de recordatorios comparten SQLite. Los envíos
+vienen desactivados en `.env.example` y, al habilitarlos, quedan limitados
+al emisor de prueba de Meta y a destinatarios autorizados.
+
+1. Configura un `WA_ACCESS_TOKEN` vigente en `.env` y confirma la plantilla
+   aprobada, el idioma y el destinatario autorizado.
+2. Inicia la API en otra terminal y conecta su webhook a una URL HTTPS de
+   prueba. En Meta, registra esa URL con el sufijo `/webhooks/whatsapp` y
+   suscribe el evento `messages`. [Configuración del webhook](WHATSAPP.md#4-levantar-api-y-conectar-el-webhook)
+3. Inicia el proceso de recordatorios en una tercera terminal. Crea citas
+   futuras para un paciente ficticio con consentimiento y el teléfono
+   autorizado. Comprueba el cambio de estado en la agenda y revisa la respuesta
+   y el acuse en **Configuración**. [Guía de recordatorios](WHATSAPP.md#6-recordatorios-y-estados)
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn whatsapp_api:app --host 127.0.0.1 --port 8000 --no-access-log
+```
+
+```powershell
+.\.venv\Scripts\python.exe recordatorios.py
+```
+
+Los recordatorios usan la zona horaria `America/Santiago` y los eventos se
+guardan en UTC. La cola revisa el estado de la cita, el consentimiento y el
+destinatario antes de cada envío.
 
 ## Evaluación del indicador simulado
 
@@ -148,23 +172,22 @@ y 12 falsos negativos.
 GitHub Actions usa Python 3.12 para comprobar los pull requests y los pushes a
 las ramas de trabajo, `beta` y `master`.
 
-1. **Lint:** Ruff revisa los scripts Python ubicados en la raíz.
-2. **Tests:** `python -m pytest -q`; utilizan una SQLite temporal y no modifican
-   la base local.
-3. **Build verification:** después de lint y tests, instala las dependencias de
-   ejecución y compila los módulos para detectar errores de sintaxis.
+1. **Lint.** Ruff revisa los scripts de Python.
+2. **Test.** pytest usa bases SQLite temporales y simula las llamadas a Meta.
+3. **Build verification.** Instala las dependencias de ejecución y compila los
+   módulos de la raíz para comprobar su sintaxis.
 
-Para reproducir el pipeline localmente:
+La verificación local de la versión completó 84 pruebas automatizadas. Para
+reproducirla en PowerShell, ejecuta estos comandos.
 
 ```powershell
-python -m pip install -r requirements-dev.txt
-ruff check --select E4,E7,E9,F .
-python -m pytest -q
-Get-ChildItem -File -Filter *.py | ForEach-Object { python -m py_compile $_.FullName }
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m ruff check --select E4,E7,E9,F .
+.\.venv\Scripts\python.exe -m pytest -q
+Get-ChildItem -File -Filter *.py | ForEach-Object {
+    .\.venv\Scripts\python.exe -m py_compile $_.FullName
+}
 ```
-
-El proyecto no tiene un paso de empaquetado. La verificación de compilación es
-el paso de build apropiado para estos scripts.
 
 ## Flujo de ramas
 
@@ -177,7 +200,7 @@ el paso de build apropiado para estos scripts.
    `Lint`, `Test` y `Build verification` para integrar el pull request.
    Después de la fusión, el CI vuelve a probar el commit integrado en `beta`.
    Usa esa versión para las pruebas funcionales.
-3. **`master`, producción.** Una vez validado el cambio, abre un pull request
+3. **`master`, versiones.** Una vez validado el cambio, abre un pull request
    desde la rama `beta` del propio repositorio. `Branch flow to master` comprueba
    que el CI posterior a la fusión en `beta` aprobó el commit exacto del pull
    request. GitHub también comprueba el resultado de la fusión y vuelve a
@@ -185,22 +208,19 @@ el paso de build apropiado para estos scripts.
 
 Las reglas activas de GitHub exigen pull request y comprobaciones para `beta`
 y `master` y bloquean los pushes directos a las dos ramas.
+Las etiquetas de versión identifican el commit integrado en `master`.
 
 ## Despliegue pendiente
 
-La integración requiere el panel y el webhook FastAPI en procesos separados,
-un worker independiente y acceso a la misma SQLite persistente.
-La evaluación de servicios gratuitos y el respaldo local con túnel HTTPS están
-en [WHATSAPP.md](WHATSAPP.md). No se ha desplegado infraestructura.
-
-Mantener datos reales, secretos y la base de trabajo fuera de GitHub.
-La etiqueta `v0.2.0` corresponde a la versión integrada para uso local.
+Para acreditar un despliegue persistente, falta comprobar que el panel, el
+webhook HTTPS estable y el proceso de recordatorios arrancan en el entorno
+elegido y recuperan la misma base SQLite después de reiniciar. El túnel HTTPS
+temporal se usa para pruebas en el equipo local. [Alternativas de despliegue](WHATSAPP.md#7-despliegue-y-número-propio-pendientes-externos)
 
 ## Documentación del proyecto
 
-- `CHANGELOG.md`: funcionalidades incorporadas, estado parcial y trabajo pendiente.
+- Historial de versiones, comprobaciones y pendientes. [CHANGELOG.md](CHANGELOG.md)
+- Configuración de Meta, webhook, plantillas y recordatorios. [WHATSAPP.md](WHATSAPP.md)
 
 La guía de continuidad, las historias de usuario y los documentos de
-planificación se mantienen fuera del repositorio. El estado publicado aquí se
-describe mediante el código, el README y el changelog. F4 requiere reasignación
-manual y F5 debe usar datos sintéticos y presentarse como una simulación.
+planificación se mantienen en la carpeta local de documentación del proyecto.
