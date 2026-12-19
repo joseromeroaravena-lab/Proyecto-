@@ -1,3 +1,5 @@
+from agenda_consultas import historiales_asistencia
+from riesgo_simulado import CITAS_HISTORIAL, calcular_y_guardar
 from tiempos import ahora_utc, instante
 
 
@@ -18,13 +20,21 @@ def cita_sin_resultado(db, cita_id, ahora):
     return cita is not None and cita_pasada(cita[0], ahora)
 
 
+def actualizar_riesgo_de_cita(db, cita_id, ahora):
+    paciente_id, = db.execute("SELECT patient_id FROM appointments WHERE id = ?", (cita_id,)).fetchone()
+    if paciente_id is not None:
+        historiales = historiales_asistencia(db, ahora, CITAS_HISTORIAL, paciente_id)
+        calcular_y_guardar(db, paciente_id, historiales.get(paciente_id, ()), ahora, resultado_nuevo=True)
+
+
 def registrar_asistencia(db, cita_id, ahora=None):
-    ahora = ahora or ahora_utc()
     with db:
         db.execute("BEGIN IMMEDIATE")
+        ahora = ahora or ahora_utc()
         if not cita_sin_resultado(db, cita_id, ahora):
             return False
         db.execute("INSERT INTO citas_asistidas (cita_id, fecha_utc) VALUES (?, ?)", (cita_id, ahora.isoformat()))
+        actualizar_riesgo_de_cita(db, cita_id, ahora)
     return True
 
 

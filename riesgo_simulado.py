@@ -2,6 +2,7 @@
 
 import json
 from collections import Counter
+from datetime import timezone
 from functools import lru_cache
 from itertools import count
 from random import Random
@@ -21,6 +22,11 @@ class CasoSintetico(NamedTuple):
     total_previas: int
     inasistencias_previas: int
     inasistencia: bool
+
+
+class IndicadorRiesgo(NamedTuple):
+    probabilidad: float
+    fecha_utc: str
 
 
 def casos_sinteticos(conjunto):
@@ -62,6 +68,31 @@ def calcular(total_previas, inasistencias_previas):
         return None
     probabilidades, global_suavizada = entrenar()
     return probabilidades.get((total_previas, inasistencias_previas), global_suavizada)
+
+
+def calcular_y_guardar(db, paciente_id, historial, ahora, *, resultado_nuevo=False):
+    probabilidad = calcular(len(historial), sum(inasistencia for _, _, _, inasistencia in historial))
+    if probabilidad is None:
+        return None
+
+    if not resultado_nuevo:
+        anterior = db.execute("""
+            SELECT fecha_utc FROM riesgo_simulado
+            WHERE paciente_id = ? AND version = ? AND probabilidad = ?
+        """, (paciente_id, VERSION, probabilidad)).fetchone()
+        if anterior is not None:
+            return IndicadorRiesgo(probabilidad, anterior[0])
+
+    fecha_utc = ahora.astimezone(timezone.utc).isoformat()
+    db.execute("""
+        INSERT INTO riesgo_simulado (paciente_id, probabilidad, version, fecha_utc)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(paciente_id) DO UPDATE SET
+            probabilidad = excluded.probabilidad,
+            version = excluded.version,
+            fecha_utc = excluded.fecha_utc
+    """, (paciente_id, probabilidad, VERSION, fecha_utc))
+    return IndicadorRiesgo(probabilidad, fecha_utc)
 
 
 def nivel(probabilidad):

@@ -38,8 +38,11 @@ y la prueba en teléfono se describen en WHATSAPP.md. El modo anterior sigue dis
   todavía se pueden asignar.
 - **Riesgo de inasistencia.** Registra **Asistencia** o **Inasistencia** en la
   agenda de citas pasadas. El panel calcula el riesgo con las últimas cinco
-  citas del paciente con resultado registrado. En **Pacientes**, los indicadores
-  medios y altos muestran un aviso y un enlace a las citas que sustentan el cálculo.
+  citas del paciente con resultado registrado y guarda la probabilidad, la
+  fecha de cálculo y la versión del modelo. El detalle muestra la fecha y el
+  origen sintético del modelo. El modelo se evalúa con datos sintéticos. En
+  **Pacientes**, los indicadores medios y altos muestran un aviso y un enlace a
+  las citas que sustentan el cálculo.
 - Hay scripts Python para consultar SQLite, crear citas y simular una
   confirmación o cancelación.
 - El panel usa `chatbot.db` junto a los scripts. En una instalación nueva,

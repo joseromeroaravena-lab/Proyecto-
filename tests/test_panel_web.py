@@ -2,12 +2,13 @@ import re
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from threading import Barrier
 
 import pytest
 from fastapi.testclient import TestClient
 
+import citas_servicio
 import conexion
 import cupos_servicio
 import panel_web
@@ -34,6 +35,7 @@ def db_panel(tmp_path, monkeypatch):
     monkeypatch.setattr(conexion, "ruta_db", ruta)
     monkeypatch.setenv("CESFAM_PANEL_PASSWORD", CLAVE)
     monkeypatch.setattr(panel_web, "ahora_utc", lambda: FECHA_BASE.astimezone(timezone.utc))
+    monkeypatch.setattr(citas_servicio, "ahora_utc", lambda: FECHA_BASE.astimezone(timezone.utc))
     monkeypatch.setattr(cupos_servicio, "ahora_utc", lambda: FECHA_BASE.astimezone(timezone.utc))
     return ruta
 
@@ -269,7 +271,7 @@ def test_inasistencia_se_registra_explicitamente_y_agrega_a_espera(navegador):
         """).fetchall() == [(2, 2)]
 
 
-def test_riesgo_automatico_actualiza_avisos_al_registrar_resultados(navegador):
+def test_riesgo_automatico_actualiza_avisos_al_registrar_resultados(navegador, monkeypatch):
     csrf = entrar(navegador)
     with closing(conexion.conectar()) as db, db:
         db.execute("UPDATE appointments SET appointment_date = '2040-06-01 10:00' WHERE id = 1")
@@ -288,6 +290,11 @@ def test_riesgo_automatico_actualiza_avisos_al_registrar_resultados(navegador):
     assert "Inasistencia registrada" in navegador.post(
         "/citas/inasistencia", data={"csrf": csrf, "cita_id": 1},
     ).text
+    fecha_inasistencia = FECHA_BASE.astimezone(timezone.utc).isoformat()
+    with closing(conexion.conectar()) as db:
+        assert db.execute("""
+            SELECT probabilidad, version, fecha_utc FROM riesgo_simulado WHERE paciente_id = 1
+        """).fetchone() == (calcular(1, 1), VERSION_MODELO, fecha_inasistencia)
     pacientes = navegador.get("/pacientes").text
     alto = f"{calcular(1, 1) * 100:.1f}".replace(".", ",")
     assert f"Riesgo alto · {alto} %" in pacientes
@@ -296,6 +303,9 @@ def test_riesgo_automatico_actualiza_avisos_al_registrar_resultados(navegador):
 
     datos = {"csrf": csrf, "cita_id": 10}
     assert navegador.post("/citas/asistencia", data={**datos, "csrf": "incorrecto"}).status_code == 403
+    fecha_asistencia = FECHA_BASE.astimezone(timezone.utc) + timedelta(hours=1)
+    monkeypatch.setattr(citas_servicio, "ahora_utc", lambda: fecha_asistencia)
+    monkeypatch.setattr(panel_web, "ahora_utc", lambda: fecha_asistencia + timedelta(hours=1))
     asistencia = navegador.post("/citas/asistencia", data=datos)
     assert "Asistencia registrada." in asistencia.text and "estado--attended" in asistencia.text
     assert "La cita no está disponible" in navegador.post("/citas/inasistencia", data=datos).text
@@ -304,11 +314,17 @@ def test_riesgo_automatico_actualiza_avisos_al_registrar_resultados(navegador):
     assert f"Riesgo medio · {medio} %" in navegador.get("/pacientes").text
     detalle = navegador.get("/riesgo-inasistencia", params={"paciente_id": 1}).text
     assert VERSION_MODELO in detalle and re.search(r"1 inasistencia\s+en 2 citas", detalle)
+    assert "Fecha de cálculo" in detalle and "Modelo de origen sintético" in detalle
+    assert "El modelo se evalúa con datos sintéticos." in detalle
+    assert f'<time datetime="{fecha_asistencia.isoformat()}">05/06/2040 13:00</time>' in detalle
     assert re.findall(r'data-cita-historial="(\d+)"', detalle) == ["10", "1"]
     assert ">Asistió</td>" in detalle and ">Inasistencia</td>" in detalle
     with closing(conexion.conectar()) as db:
         assert db.execute("SELECT cita_id FROM citas_asistidas").fetchall() == [(10,)]
         assert db.execute("SELECT cita_id FROM citas_inasistidas").fetchall() == [(1,)]
+        assert db.execute("""
+            SELECT probabilidad, version, fecha_utc FROM riesgo_simulado WHERE paciente_id = 1
+        """).fetchone() == (calcular(2, 1), VERSION_MODELO, fecha_asistencia.isoformat())
 
 
 def test_riesgo_usa_los_cinco_resultados_mas_recientes(navegador):
@@ -332,6 +348,10 @@ def test_riesgo_usa_los_cinco_resultados_mas_recientes(navegador):
     assert re.findall(r'data-cita-historial="(\d+)"', detalle) == ["15", "14", "13", "12", "11"]
     assert re.search(r"1 inasistencia\s+en 5 citas", detalle) and "Riesgo bajo" in detalle
     assert "riesgo medio o alto de inasistencia" not in navegador.get("/pacientes").text
+    with closing(conexion.conectar()) as db:
+        assert db.execute("""
+            SELECT probabilidad, version, fecha_utc FROM riesgo_simulado WHERE paciente_id = 1
+        """).fetchone() == (calcular(5, 1), VERSION_MODELO, FECHA_BASE.astimezone(timezone.utc).isoformat())
 
 
 def test_registro_simultaneo_de_asistencia_e_inasistencia_es_exclusivo(db_panel):

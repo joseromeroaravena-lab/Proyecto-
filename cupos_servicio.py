@@ -1,5 +1,5 @@
 from agenda_registro import registrar_cita
-from citas_servicio import cita_sin_resultado
+from citas_servicio import actualizar_riesgo_de_cita, cita_sin_resultado
 from tiempos import SANTIAGO, ahora_utc, instante
 
 
@@ -116,14 +116,15 @@ def candidatos_cupo(db, paciente_original, especialidad, fecha):
 
 
 def registrar_inasistencia(db, cita_id, ahora=None):
-    ahora = ahora or ahora_utc()
     with db:
         db.execute("BEGIN IMMEDIATE")
+        ahora = ahora or ahora_utc()
         if not cita_sin_resultado(db, cita_id, ahora):
             return False
         db.execute("INSERT INTO citas_inasistidas (cita_id, fecha_utc) VALUES (?, ?)", (cita_id, ahora.isoformat()))
         db.execute(VINCULAR_ESPERA_POR_CITA.format(cita_id=":cita_id"), {"cita_id": cita_id})
         db.execute(ALTA_ESPERA_POR_CITA.format(cita_id=":cita_id"), {"cita_id": cita_id})
+        actualizar_riesgo_de_cita(db, cita_id, ahora)
     return True
 
 

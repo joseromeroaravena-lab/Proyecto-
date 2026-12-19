@@ -1,17 +1,23 @@
 {% extends "base.html" %}
 {% from "controles.html" import encabezado, historial_paciente, indicador_riesgo %}
 {% block contenido %}
-{{ encabezado(titulo, 'Simulación académica con datos sintéticos', 'bars') }}
+{{ encabezado(titulo, 'El modelo se evalúa con datos sintéticos.', 'bars') }}
 
 {% if paciente %}
 <section class="tarjeta seccion">
   <h2>{{ paciente[1] }} · ID {{ paciente[0] }}</h2>
-  <p>{{ indicador_riesgo(riesgos.get(paciente[0])) }}</p>
+  {% set indicador = riesgos.get(paciente[0]) %}
+  <p>{{ indicador_riesgo(indicador) }}</p>
   {% if historial %}
   {% set faltas = historial|selectattr('inasistencia')|list|length %}
   <p>{{ faltas }} {{ 'inasistencia' if faltas == 1 else 'inasistencias' }}
-    en {{ historial|length }} {{ 'cita con resultado registrado' if historial|length == 1 else 'citas con resultado registrado' }}
-    · Modelo {{ version }}</p>
+    en {{ historial|length }} {{ 'cita con resultado registrado' if historial|length == 1 else 'citas con resultado registrado' }}</p>
+  <dl>
+    <dt>Fecha de cálculo</dt>
+    <dd><time datetime="{{ indicador.fecha_utc }}">{{ indicador.fecha_utc|fecha_local }}</time></dd>
+    <dt>Modelo de origen sintético</dt>
+    <dd>{{ version }}</dd>
+  </dl>
   <div class="tabla-scroll" role="region" aria-label="Historial usado para el cálculo" tabindex="0">
     <table class="tabla">
       <thead><tr><th scope="col">ID de cita</th><th scope="col">Fecha y hora</th><th scope="col">Resultado</th></tr></thead>
@@ -40,12 +46,14 @@
   {% if pacientes %}
   <div class="tabla-scroll" role="region" aria-label="Indicadores por paciente" tabindex="0">
     <table class="tabla">
-      <thead><tr><th scope="col">Paciente</th><th scope="col">Riesgo simulado</th><th scope="col">Historial</th></tr></thead>
+      <thead><tr><th scope="col">Paciente</th><th scope="col">Riesgo simulado</th><th scope="col">Fecha de cálculo</th><th scope="col">Historial</th></tr></thead>
       <tbody>
         {% for id, nombre, _, _ in pacientes %}
+        {% set indicador = riesgos.get(id) %}
         <tr>
           <th scope="row">{{ nombre }} · ID {{ id }}</th>
-          <td>{{ indicador_riesgo(riesgos.get(id)) }}</td>
+          <td>{{ indicador_riesgo(indicador) }}</td>
+          <td>{% if indicador %}<time datetime="{{ indicador.fecha_utc }}">{{ indicador.fecha_utc|fecha_local }}</time>{% else %}—{% endif %}</td>
           <td>{% if id in riesgos %}{{ historial_paciente(id, nombre) }}{% else %}—{% endif %}</td>
         </tr>
         {% endfor %}

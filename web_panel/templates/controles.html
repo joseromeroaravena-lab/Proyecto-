@@ -28,10 +28,11 @@
 </label>
 {% endmacro %}
 
-{% macro indicador_riesgo(probabilidad) %}
-{% if probabilidad is none %}
+{% macro indicador_riesgo(indicador) %}
+{% if indicador is none %}
 <span>Sin historial</span>
 {% else %}
+{% set probabilidad = indicador.probabilidad %}
 {% set nivel = probabilidad|nivel_riesgo|lower %}
 <span class="estado estado--{{ nivel }}">Riesgo {{ nivel }} · {{ ('%.1f'|format(probabilidad * 100))|replace('.', ',') }} %</span>
 {% endif %}
